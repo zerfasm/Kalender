@@ -1,0 +1,609 @@
+{
+    "elements": [
+        {
+            "type": "ExpansionPanel",
+            "caption": "Feiertage und Schulferien",
+            "expanded": true,
+            "items": [
+                {
+                    "type": "CheckBox",
+                    "name": "EnableDE",
+                    "caption": "Deutschland"
+                },
+                {
+                    "type": "Select",
+                    "name": "State",
+                    "caption": "Bundesland",
+                    "options": [
+                        {
+                            "caption": "Baden-Württemberg",
+                            "value": "BW"
+                        },
+                        {
+                            "caption": "Bayern (mit Mariä Himmelfahrt)",
+                            "value": "BY"
+                        },
+                        {
+                            "caption": "Bayern (ohne Mariä Himmelfahrt)",
+                            "value": "BY-E"
+                        },
+                        {
+                            "caption": "Bayern (Stadt Augsburg)",
+                            "value": "BY-A"
+                        },
+                        {
+                            "caption": "Berlin",
+                            "value": "BE"
+                        },
+                        {
+                            "caption": "Brandenburg",
+                            "value": "BB"
+                        },
+                        {
+                            "caption": "Bremen",
+                            "value": "HB"
+                        },
+                        {
+                            "caption": "Hamburg",
+                            "value": "HH"
+                        },
+                        {
+                            "caption": "Hessen",
+                            "value": "HE"
+                        },
+                        {
+                            "caption": "Mecklenburg-Vorpommern",
+                            "value": "MV"
+                        },
+                        {
+                            "caption": "Niedersachsen",
+                            "value": "NI"
+                        },
+                        {
+                            "caption": "Nordrhein-Westfalen",
+                            "value": "NW"
+                        },
+                        {
+                            "caption": "Rheinland-Pfalz",
+                            "value": "RP"
+                        },
+                        {
+                            "caption": "Saarland",
+                            "value": "SL"
+                        },
+                        {
+                            "caption": "Sachsen",
+                            "value": "SN"
+                        },
+                        {
+                            "caption": "Sachsen-Anhalt",
+                            "value": "ST"
+                        },
+                        {
+                            "caption": "Schleswig-Holstein",
+                            "value": "SH"
+                        },
+                        {
+                            "caption": "Thüringen",
+                            "value": "TH"
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "SchoolDE",
+                    "caption": "Schulferien des Bundeslandes anzeigen"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "EnableTH",
+                    "caption": "Thailand"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "SchoolTH",
+                    "caption": "Thailändische Schulferien anzeigen (Regeltermine staatlicher Schulen)"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "ShowSpecial",
+                    "caption": "Besondere Tage anzeigen (Advent, Muttertag, Rosenmontag ...)"
+                },
+                {
+                    "type": "Select",
+                    "name": "SeasonMode",
+                    "caption": "Jahreszeiten",
+                    "options": [
+                        {
+                            "caption": "astronomisch (z. B. 21. Juni)",
+                            "value": 0
+                        },
+                        {
+                            "caption": "meteorologisch (z. B. 1. Juni)",
+                            "value": 1
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Arbeitstage",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "An welchen Wochentagen wird gearbeitet?"
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "CheckBox",
+                            "name": "Work1",
+                            "caption": "Mo"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Work2",
+                            "caption": "Di"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Work3",
+                            "caption": "Mi"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Work4",
+                            "caption": "Do"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Work5",
+                            "caption": "Fr"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Work6",
+                            "caption": "Sa"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Work7",
+                            "caption": "So"
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "FreeDE",
+                    "caption": "Deutsche Feiertage sind arbeitsfrei"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "FreeTH",
+                    "caption": "Thailändische Feiertage sind arbeitsfrei"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "FreeXmas",
+                    "caption": "Heiligabend und Silvester sind arbeitsfrei"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Urlaub",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "List",
+                    "name": "Vacations",
+                    "caption": "Eigene Ferien von der Arbeit",
+                    "rowCount": 5,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Name",
+                            "caption": "Bezeichnung",
+                            "width": "auto",
+                            "add": "Urlaub",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "From",
+                            "caption": "Von (TT.MM.JJJJ)",
+                            "width": "170px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$"
+                            }
+                        },
+                        {
+                            "name": "To",
+                            "caption": "Bis (TT.MM.JJJJ)",
+                            "width": "170px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "TileEdit",
+                    "caption": "Urlaub darf auch direkt in der Kalender-Kachel eingetragen und gelöscht werden"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Anwesenheit im Urlaub schalten",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Das Modul schaltet die Variable nur zu Beginn und am Ende des Urlaubs. Dazwischen kannst du sie frei ändern."
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "PresenceEnabled",
+                    "caption": "Variable bei Urlaub automatisch schalten"
+                },
+                {
+                    "type": "SelectVariable",
+                    "name": "PresenceVariable",
+                    "caption": "Anwesenheitsvariable",
+                    "validVariableTypes": [
+                        0
+                    ]
+                },
+                {
+                    "type": "Select",
+                    "name": "PresenceValue",
+                    "caption": "Wert während des Urlaubs",
+                    "options": [
+                        {
+                            "caption": "false (nicht anwesend)",
+                            "value": 0
+                        },
+                        {
+                            "caption": "true (für Abwesenheitsvariablen)",
+                            "value": 1
+                        }
+                    ]
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "PresenceReset",
+                    "caption": "Nach dem Urlaub wieder auf den Gegenwert setzen"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Geburtstage und Todestage",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Ohne Jahreszahl (z. B. 24.05.) wird kein Alter berechnet."
+                },
+                {
+                    "type": "List",
+                    "name": "Birthdays",
+                    "caption": "Geburtstage",
+                    "rowCount": 5,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Name",
+                            "caption": "Name",
+                            "width": "auto",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Date",
+                            "caption": "Datum (TT.MM.JJJJ)",
+                            "width": "190px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^\\d{1,2}\\.\\d{1,2}\\.(\\d{4})?$"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "List",
+                    "name": "Memorials",
+                    "caption": "Todestage",
+                    "rowCount": 5,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Name",
+                            "caption": "Name",
+                            "width": "auto",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Date",
+                            "caption": "Datum (TT.MM.JJJJ)",
+                            "width": "190px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^\\d{1,2}\\.\\d{1,2}\\.(\\d{4})?$"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Google Kalender und andere Online-Kalender",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Beliebig viele Kalender möglich, je Kalender eine Zeile. Google: Einstellungen > Kalender wählen > Kalender integrieren > \"Privatadresse im iCal-Format\" kopieren. Die Adresse ist geheim, bitte nicht weitergeben."
+                },
+                {
+                    "type": "List",
+                    "name": "Calendars",
+                    "caption": "Kalender",
+                    "rowCount": 5,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Active",
+                            "caption": "Aktiv",
+                            "width": "70px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Name",
+                            "caption": "Name",
+                            "width": "auto",
+                            "add": "Google Kalender",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "URL",
+                            "caption": "Adresse (iCal)",
+                            "width": "300px",
+                            "add": "",
+                            "edit": {
+                                "type": "PasswordTextBox"
+                            }
+                        },
+                        {
+                            "name": "Category",
+                            "caption": "Inhalt",
+                            "width": "220px",
+                            "add": "event",
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Termine",
+                                        "value": "event"
+                                    },
+                                    {
+                                        "caption": "Urlaub",
+                                        "value": "vacation"
+                                    },
+                                    {
+                                        "caption": "Geburtstage",
+                                        "value": "birthday"
+                                    },
+                                    {
+                                        "caption": "Todestage",
+                                        "value": "memorial"
+                                    },
+                                    {
+                                        "caption": "Schulferien",
+                                        "value": "school"
+                                    },
+                                    {
+                                        "caption": "Freie Tage (z. B. Brückentage)",
+                                        "value": "holiday_own"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Color",
+                            "caption": "Farbe",
+                            "width": "110px",
+                            "add": 3900150,
+                            "edit": {
+                                "type": "SelectColor"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "SyncInterval",
+                    "caption": "Abruf alle",
+                    "suffix": "Minuten",
+                    "minimum": 5,
+                    "maximum": 1440
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Kalenderdateien (.ics) importieren",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "List",
+                    "name": "Files",
+                    "caption": "Dateien",
+                    "rowCount": 5,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Active",
+                            "caption": "Aktiv",
+                            "width": "70px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Name",
+                            "caption": "Name",
+                            "width": "auto",
+                            "add": "Import",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Data",
+                            "caption": "Datei",
+                            "width": "250px",
+                            "add": "",
+                            "edit": {
+                                "type": "SelectFile",
+                                "extensions": ".ics,.ical,.ifb"
+                            }
+                        },
+                        {
+                            "name": "Category",
+                            "caption": "Inhalt",
+                            "width": "220px",
+                            "add": "event",
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Termine",
+                                        "value": "event"
+                                    },
+                                    {
+                                        "caption": "Urlaub",
+                                        "value": "vacation"
+                                    },
+                                    {
+                                        "caption": "Geburtstage",
+                                        "value": "birthday"
+                                    },
+                                    {
+                                        "caption": "Todestage",
+                                        "value": "memorial"
+                                    },
+                                    {
+                                        "caption": "Schulferien",
+                                        "value": "school"
+                                    },
+                                    {
+                                        "caption": "Freie Tage (z. B. Brückentage)",
+                                        "value": "holiday_own"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Color",
+                            "caption": "Farbe",
+                            "width": "110px",
+                            "add": 9133302,
+                            "edit": {
+                                "type": "SelectColor"
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+    ],
+    "actions": [
+        {
+            "type": "Button",
+            "caption": "Kalender jetzt abrufen",
+            "onClick": "PKAL_Synchronize($id);"
+        },
+        {
+            "type": "List",
+            "name": "SyncStatus",
+            "caption": "Status der Quellen",
+            "rowCount": 5,
+            "add": false,
+            "delete": false,
+            "columns": [
+                {
+                    "name": "Name",
+                    "caption": "Quelle",
+                    "width": "auto"
+                },
+                {
+                    "name": "Count",
+                    "caption": "Einträge",
+                    "width": "100px"
+                },
+                {
+                    "name": "Time",
+                    "caption": "Zuletzt erfolgreich",
+                    "width": "180px"
+                },
+                {
+                    "name": "State",
+                    "caption": "Status",
+                    "width": "320px"
+                }
+            ],
+            "values": []
+        }
+    ],
+    "status": [
+        {
+            "code": 102,
+            "icon": "active",
+            "caption": "Kalender ist aktiv"
+        },
+        {
+            "code": 201,
+            "icon": "error",
+            "caption": "Mindestens eine Quelle konnte nicht geladen werden (siehe Status der Quellen)"
+        },
+        {
+            "code": 202,
+            "icon": "error",
+            "caption": "Mindestens ein Datum ist ungültig. Bitte als TT.MM.JJJJ eingeben, Ende nicht vor Beginn"
+        },
+        {
+            "code": 203,
+            "icon": "error",
+            "caption": "Die Anwesenheitsvariable fehlt oder ist nicht vom Typ Boolean"
+        }
+    ]
+}

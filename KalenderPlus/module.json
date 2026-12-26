@@ -1,0 +1,12 @@
+{
+    "id": "{F428CF67-ADE9-429C-A0A5-80D3E5BB0222}",
+    "name": "KalenderPlus",
+    "type": 3,
+    "vendor": "Kalender Plus",
+    "aliases": ["Kalender", "Feiertage", "Schulferien", "Google Kalender", "ICS", "Urlaub"],
+    "url": "",
+    "parentRequirements": [],
+    "childRequirements": [],
+    "implemented": [],
+    "prefix": "PKAL"
+}
