@@ -1,6 +1,33 @@
 {
     "elements": [
         {
+            "type": "Select",
+            "name": "DefaultView",
+            "caption": "Startansicht der Kachel",
+            "options": [
+                {
+                    "caption": "Tag",
+                    "value": "day"
+                },
+                {
+                    "caption": "Woche",
+                    "value": "week"
+                },
+                {
+                    "caption": "Monat",
+                    "value": "month"
+                },
+                {
+                    "caption": "Jahr",
+                    "value": "year"
+                },
+                {
+                    "caption": "Liste",
+                    "value": "list"
+                }
+            ]
+        },
+        {
             "type": "ExpansionPanel",
             "caption": "Feiertage und Schulferien",
             "expanded": true,

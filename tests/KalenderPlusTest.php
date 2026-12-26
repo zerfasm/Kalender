@@ -147,6 +147,9 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $html = $module->GetVisualizationTile();
         $this->assertSame(2, substr_count($html, '</script>'), 'Fremde Texte dürfen das Skript nicht beenden');
         $this->assertFalse(PKAL_IsWorkday($this->id, date('Y-m-d')));
+        IPS_SetProperty($this->id, 'DefaultView', 'year');
+        IPS_ApplyChanges($this->id);
+        $this->assertStringContainsString('\\u0022view\\u0022:\\u0022year\\u0022', $module->GetVisualizationTile());
         IPS_SetProperty($this->id, 'TileEdit', false);
         IPS_ApplyChanges($this->id);
         $this->expectException(Exception::class);
@@ -204,6 +207,28 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame([['2025-12-30', '2026-01-02'], ['2026-12-30', '2027-01-02']], array_map(static fn (array $e): array => [$e['s'], $e['e']], $r));
         // Abgesagte und defekte Einträge
         $this->assertSame([], $run("BEGIN:VEVENT\nUID:3\nSTATUS:CANCELLED\nDTSTART:20260101T100000\nEND:VEVENT\nBEGIN:VEVENT\nSUMMARY:ohne Start\nEND:VEVENT\nBEGIN:VEVENT\nDTSTART:20261399\nEND:VEVENT"));
+    }
+
+    public function testYearAndMinutes(): void
+    {
+        $ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:n\r\nDTSTART:20270610T200000Z\r\nDTEND:20270611T010000Z\r\nSUMMARY:Nachtschicht\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:m\r\nDTSTART:20270612T200000Z\r\nDTEND:20270612T220000Z\r\nSUMMARY:Bis Mitternacht\r\nEND:VEVENT\r\nEND:VCALENDAR";
+        IPS_SetProperty($this->id, 'Files', json_encode([['Active' => true, 'Name' => 'x', 'Category' => 'event', 'Color' => 1, 'Data' => base64_encode($ics)]]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $call = static fn (string $name, mixed $arg): array => (new ReflectionMethod($module, $name))->invoke($module, $arg);
+        $minutes = [];
+        foreach ($call('MonthPayload', '2027-06')['days'] as $day) {
+            foreach ($day['e'] as $e) {
+                if (isset($e['m'])) {
+                    $minutes[$day['d']] = $e['m'];
+                }
+            }
+        }
+        $this->assertSame(['2027-06-10' => [1320, 1440], '2027-06-11' => [0, 180], '2027-06-12' => [1320, 1440]], $minutes);
+        $year = $call('YearPayload', 2028);
+        $this->assertCount(366, $year['days']);
+        $this->assertSame(array_sum(array_map(fn (int $m): int => PKAL_GetWorkdays($this->id, 2028, $m), range(1, 12))), $year['stats']['work']);
     }
 
     public function testThailandSubstitutes2027(): void

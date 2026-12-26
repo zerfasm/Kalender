@@ -12,23 +12,38 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 - Import beliebig vieler `.ics`-Dateien, einschließlich Serienterminen
 - Geburtstage und Todestage mit Alter bzw. Jahrestag
 - Jahreszeiten (astronomisch oder meteorologisch), Kalenderwoche, Tag im Jahr, Tage und Arbeitstage im Monat
-- Kachel für die Kachel-Visualisierung mit Monatsansicht, passt sich an Größe, Farben und Smartphone an
+- Kachel für die Kachel-Visualisierung mit Tages-, Wochen-, Monats-, Jahres- und Listenansicht, passt sich an Größe, Farben und Smartphone an
 
-## Installation
+## Installation über GitHub
 
-**Weg 1, für alle Systeme einschließlich SymBox:** In Symcon ein neues PHP-Skript anlegen, den Inhalt von `Installer.php` hineinkopieren und einmal ausführen. Es legt die Moduldateien im Ordner `modules` der Symcon-Daten ab. Danach Symcon neu starten und das Skript löschen.
+1. In Symcon unter **Kern Instanzen** die Instanz **Modules** (Module Control) öffnen.
+2. Auf **+** klicken und die Adresse dieses Repositorys einfügen, zum Beispiel `https://github.com/NAME/KalenderPlus`.
+3. Instanz hinzufügen, nach **KalenderPlus** suchen, anlegen und in der Kachel-Visualisierung einblenden.
 
-**Weg 2, von Hand:** Den Ordner `IPSymconKalender` aus der ZIP-Datei in den Modulordner kopieren und Symcon neu starten.
+`library.json` muss im Repository ganz oben liegen, nicht in einem Unterordner.
 
-| System | Modulordner |
-| --- | --- |
-| Windows | `C:\ProgramData\Symcon\modules` |
-| Linux, Raspberry Pi, Docker | `/var/lib/symcon/modules` |
-| macOS | `/Library/Application Support/Symcon/modules` |
+## Aktualisieren
 
-Danach: Instanz hinzufügen, nach **KalenderPlus** suchen, anlegen und in der Kachel-Visualisierung einblenden.
+Die geänderten Dateien ins Repository hochladen und das Modul in Module Control aktualisieren. Die Instanz nicht löschen, dann bleiben Einstellungen, Variablen und Einträge erhalten.
 
-Vor der Installation empfiehlt sich ein Symcon-Backup.
+## Umstieg von der Installation per Skript
+
+Wer das Modul vorher mit `Installer.php` angelegt hat, muss es einmal umstellen, weil es nicht doppelt vorhanden sein darf:
+
+1. Symcon-Backup anlegen.
+2. In Module Control das Modul **Kalender Plus** löschen, die Instanz im Objektbaum aber behalten.
+3. Direkt danach das Repository wie oben hinzufügen. Meldet Symcon, dass die Bibliothek schon vorhanden ist, Symcon neu starten und erneut hinzufügen.
+4. Prüfen, ob die Einstellungen der Instanz noch da sind. Falls nicht, das Backup einspielen.
+
+## Ansichten der Kachel
+
+- **Tag:** Stundenraster, ganztägige Einträge separat
+- **Woche:** sieben Tage im Stundenraster, auf schmalen Geräten als Liste
+- **Monat:** Kalenderblatt mit Kalenderwochen
+- **Jahr:** alle zwölf Monate. Ein Tipp auf den Monatsnamen öffnet den Monat, ein Tipp auf den Tag die Tagesansicht
+- **Liste:** alle Einträge des Monats untereinander
+
+Die Startansicht steht ganz oben in der Konfiguration. Sehr kleine Kacheln zeigen nur den heutigen Tag.
 
 ## Google-Kalender verbinden
 

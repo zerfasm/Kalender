@@ -32,6 +32,7 @@ class KalenderPlus extends IPSModuleStrict
             $this->RegisterPropertyInteger($name, $default);
         }
         $this->RegisterPropertyString('State', 'RP');
+        $this->RegisterPropertyString('DefaultView', 'month');
         foreach (['Vacations', 'Birthdays', 'Memorials', 'Calendars', 'Files'] as $name) {
             $this->RegisterPropertyString($name, '[]');
         }
@@ -297,8 +298,17 @@ class KalenderPlus extends IPSModuleStrict
     public function GetVisualizationTile(): string
     {
         $flags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
-        $init = json_encode(json_encode($this->MonthPayload(date('Y-m')), JSON_UNESCAPED_UNICODE), $flags);
-        return file_get_contents(__DIR__ . '/module.html') . '<script>handleMessage(' . $init . ');</script>';
+        $view = $this->ReadPropertyString('DefaultView');
+        $messages = [['type' => 'init', 'view' => $view]];
+        if ($view === 'year') {
+            $messages[] = $this->YearPayload((int) date('Y'));
+        }
+        $messages[] = $this->MonthPayload(date('Y-m'));
+        $calls = '';
+        foreach ($messages as $message) {
+            $calls .= 'handleMessage(' . json_encode(json_encode($message, JSON_UNESCAPED_UNICODE), $flags) . ');';
+        }
+        return file_get_contents(__DIR__ . '/module.html') . '<script>' . $calls . '</script>';
     }
 
     public function RequestAction(string $Ident, mixed $Value): void
@@ -307,6 +317,8 @@ class KalenderPlus extends IPSModuleStrict
             case 'Load':
                 if (preg_match('/^(19|20|21)\d\d-(0[1-9]|1[0-2])$/', (string) $Value)) {
                     $this->UpdateVisualizationValue(json_encode($this->MonthPayload((string) $Value), JSON_UNESCAPED_UNICODE));
+                } elseif (preg_match('/^(19|20|21)\d\d$/', (string) $Value)) {
+                    $this->UpdateVisualizationValue(json_encode($this->YearPayload((int) $Value), JSON_UNESCAPED_UNICODE));
                 }
                 break;
             case 'AddVacation':
@@ -349,7 +361,10 @@ class KalenderPlus extends IPSModuleStrict
                         'h'  => $e['time'] ?? null,
                         'l'  => $e['location'] ?? null,
                         'f'  => $e['color'] ?? null,
-                        'id' => $e['id'] ?? null
+                        'id' => $e['id'] ?? null,
+                        'm'  => $e['minutes'] ?? null,
+                        's'  => $e['start'] === $e['end'] ? null : $e['start'],
+                        'z'  => $e['start'] === $e['end'] ? null : $e['end']
                     ], static fn ($v): bool => $v !== null);
                 }
             }
@@ -375,6 +390,23 @@ class KalenderPlus extends IPSModuleStrict
             'days'   => $days,
             'up'     => $up
         ];
+    }
+
+    /** Jahresübersicht: je Tag nur die Kategorien und die Namen für den Hinweistext */
+    private function YearPayload(int $year): array
+    {
+        $days = [];
+        $work = 0;
+        $personal = 0;
+        foreach ($this->DayMap("$year-01-01", "$year-12-31") as $date => $day) {
+            $work += (int) $this->IsRegularWork($date, $day);
+            $isWork = $this->IsWork($date, $day);
+            $personal += (int) $isWork;
+            $cats = array_values(array_diff(array_keys($day), ['season', 'special']));
+            $days[$date] = ['a' => $isWork] + ($cats ? ['c' => $cats, 't' => $this->Titles($day, $cats)] : []);
+        }
+        return ['type' => 'year', 'year' => (string) $year, 'today' => date('Y-m-d'), 'days' => $days,
+            'stats'  => ['days' => count($days), 'work' => $work, 'personal' => $personal]];
     }
 
     // --- Datensammlung -------------------------------------------------------------------------
@@ -493,6 +525,13 @@ class KalenderPlus extends IPSModuleStrict
             for ($d = max($from, $e['start']); $d <= min($to, $e['end']); $d = Holidays::addDays($d, 1)) {
                 $entry = $e;
                 if (isset($e['time'])) {
+                    $minutes = static fn (string $t): int => 60 * (int) substr($t, 0, 2) + (int) substr($t, 3, 2);
+                    if ($d === $e['start'] || $d === $e['end']) {
+                        $begin = $d === $e['start'] ? $minutes($e['time']) : 0;
+                        $end = $d === $e['end'] ? $minutes($e['timeEnd']) : 1440;
+                        // Mitternacht als Ende ist das Tagesende, außer der Termin hat keine Dauer
+                        $entry['minutes'] = [$begin, $end === 0 && $e['time'] !== $e['timeEnd'] ? 1440 : $end];
+                    }
                     if ($e['start'] === $e['end']) {
                         $entry['time'] = $e['time'] === $e['timeEnd'] ? $e['time'] : $e['time'] . '–' . $e['timeEnd'];
                     } elseif ($d === $e['start']) {

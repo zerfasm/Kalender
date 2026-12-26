@@ -1,12 +1,12 @@
 {
     "id": "{59673C95-EE9D-4A31-ADB7-FC9F51D2CE07}",
-    "author": "Mike",
+    "author": "Kalender Plus",
     "name": "Kalender Plus",
     "url": "",
     "compatibility": {
         "version": "8.1"
     },
-    "version": "1.0",
-    "build": 1,
-    "date": 1798303882
+    "version": "1.2",
+    "build": 3,
+    "date": 1798307452
 }
