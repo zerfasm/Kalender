@@ -450,7 +450,7 @@ class KalenderPlus extends IPSModuleStrict
         return json_encode($this->Bridges($Year, "$Year-01-01"));
     }
 
-    /** Zeigt je Google-Kalender, ob Termine geändert werden können. */
+    /** Zeigt je Google-Kalender, ob Termine geändert werden können, und lädt die Kalender danach neu. */
     public function TestGoogle(): bool
     {
         $account = Google::account((string) base64_decode($this->ReadPropertyString('GoogleKey')));
@@ -466,6 +466,9 @@ class KalenderPlus extends IPSModuleStrict
                 $lines[] = $source['name'] . ': ' . ($events !== null ? 'Termine sind änderbar.' : $note);
                 $all = $all && $events !== null;
             }
+        }
+        if ($lines) {
+            $lines[] = $this->Synchronize() ? 'Alle Kalender wurden neu geladen.' : 'Nicht alle Kalender konnten neu geladen werden, siehe Status der Quellen.';
         }
         echo $lines ? implode("\n", $lines) : 'Es ist noch kein Google-Kalender mit seiner iCal-Adresse eingetragen.';
         return $lines && $all;
@@ -508,7 +511,7 @@ class KalenderPlus extends IPSModuleStrict
     {
         $flags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         $view = $this->ReadPropertyString('DefaultView');
-        $messages = [['type' => 'init', 'view' => $view]];
+        $messages = [['type' => 'init', 'view' => $view, 'id' => $this->InstanceID]];
         if ($view === 'year') {
             $messages[] = $this->YearPayload((int) date('Y'));
         } elseif ($view === 'plan') {
@@ -612,6 +615,7 @@ class KalenderPlus extends IPSModuleStrict
                         'id' => $e['id'] ?? null,
                         'x'  => $e['ref'] ?? null,
                         'k'  => $e['source'] ?? null,
+                        'g'  => self::Group($e),
                         'm'  => $e['minutes'] ?? null,
                         'b'  => isset($e['begin']) ? [$e['begin'], $e['timeEnd']] : null,
                         'r'  => $remind($e) ?: null,
@@ -626,10 +630,15 @@ class KalenderPlus extends IPSModuleStrict
         $stats = $this->MonthStats((int) substr($month, 0, 4), (int) substr($month, 5, 2));
         $ahead = $this->DayMap($today, Holidays::addDays($today, 180));
         $up = [];
+        $groups = $this->Groups();
+        $ids = array_column($groups, 'id');
         foreach ([['holiday_de', 'holiday_th', 'holiday_own'], ['school', 'school_th'], ['vacation'], ['birthday'], ['memorial'], ['waste'], ['season']] as $cats) {
-            $next = $this->NextStart($ahead, $today, $cats);
-            if ($next !== null) {
-                $up[] = $next;
+            // Je Kalender der nächste Eintrag, damit die Kachel ausgeblendete überspringen kann
+            foreach ($ids as $group) {
+                $next = $this->NextStart($ahead, $today, $cats, $group);
+                if ($next !== null) {
+                    $up[] = $next + ['g' => $group, 'of' => $cats[0]];
+                }
             }
         }
         usort($up, static fn (array $a, array $b): int => $a['days'] <=> $b['days']);
@@ -644,12 +653,56 @@ class KalenderPlus extends IPSModuleStrict
             'days'   => $days,
             'up'     => $up,
             'cals'   => $this->GoogleTargets(),
+            'groups' => $groups,
             'ext'    => (object) $this->GoogleDetails($refs),
             'own'    => (object) array_intersect_key($this->Entries(), $own)
         ];
     }
 
-    /** Jahresübersicht: je Tag nur die Kategorien und die Namen für den Hinweistext */
+    /** Kennung eines Kalenders für die Kachel. Die geheime Adresse lässt sich daraus nicht ablesen. */
+    private static function CalendarId(string $key): string
+    {
+        return substr(sha1($key), 0, 16);
+    }
+
+    /** Zeile der Kalenderauswahl, zu der ein Eintrag gehört */
+    private static function Group(array $entry): string
+    {
+        return $entry['calendar'] ?? match ($entry['cat']) {
+            'vacation'                                => 'vacation',
+            'holiday_de', 'holiday_th', 'holiday_own' => 'holiday',
+            'school', 'school_th'                     => 'school',
+            'birthday', 'memorial'                    => 'people',
+            'season', 'special'                       => 'special',
+            default                                   => 'own'
+        };
+    }
+
+    /** Alles, was sich in der Kachel ein- und ausblenden lässt: erst die Kalender, dann die Bereiche des Moduls */
+    private function Groups(): array
+    {
+        $r = [];
+        foreach ($this->Sources() as $key => $source) {
+            $r[] = ['id' => self::CalendarId($key), 'name' => trim($source['name']) === '' ? 'Ohne Namen' : $source['name'], 'color' => $source['color'], 'cal' => $source['gid'] !== '' ? 'google' : 'other'];
+        }
+        $de = $this->ReadPropertyBoolean('EnableDE');
+        $th = $this->ReadPropertyBoolean('EnableTH');
+        foreach ([
+            ['vacation', 'Urlaub', 'vacation', true],
+            ['holiday', 'Feiertage', 'holiday_de', true],
+            ['school', 'Schulferien', 'school', ($de && $this->ReadPropertyBoolean('SchoolDE')) || ($th && $this->ReadPropertyBoolean('SchoolTH'))],
+            ['own', 'Eigene Termine', 'event', true],
+            ['people', 'Geburts- und Todestage', 'birthday', $this->Rows('Birthdays') || $this->Rows('Memorials')],
+            ['special', 'Jahreszeiten und besondere Tage', 'special', true]
+        ] as [$id, $name, $cat, $used]) {
+            if ($used) {
+                $r[] = ['id' => $id, 'name' => $name, 'cat' => $cat];
+            }
+        }
+        return $r;
+    }
+
+    /** Jahresübersicht: je Tag Kategorie, Zeile der Kalenderauswahl und Titel */
     private function YearPayload(int $year): array
     {
         $days = [];
@@ -659,10 +712,15 @@ class KalenderPlus extends IPSModuleStrict
             $work += (int) $this->IsRegularWork($date, $day);
             $isWork = $this->IsWork($date, $day);
             $personal += (int) $isWork;
-            $cats = array_values(array_diff(array_keys($day), ['season', 'special']));
-            $days[$date] = ['a' => $isWork] + ($cats ? ['c' => $cats, 't' => $this->Titles($day, $cats)] : []);
+            $entries = [];
+            foreach (array_diff_key($day, ['season' => 1, 'special' => 1]) as $list) {
+                foreach ($list as $e) {
+                    $entries[] = [$e['cat'], self::Group($e), $e['title']];
+                }
+            }
+            $days[$date] = ['a' => $isWork] + ($entries ? ['e' => $entries] : []);
         }
-        return ['type' => 'year', 'year' => (string) $year, 'today' => date('Y-m-d'), 'days' => $days,
+        return ['type' => 'year', 'year' => (string) $year, 'today' => date('Y-m-d'), 'days' => $days, 'groups' => $this->Groups(),
             'stats'  => ['days' => count($days), 'work' => $work, 'personal' => $personal]];
     }
 
@@ -726,7 +784,7 @@ class KalenderPlus extends IPSModuleStrict
 
     /**
      * Alle Einträge zwischen $from und $to (einschließlich).
-     * Felder: cat, title, start, end (Y-m-d, einschließlich), optional time, timeEnd, location, color, id, source, ref,
+     * Felder: cat, title, start, end (Y-m-d, einschließlich), optional time, timeEnd, location, color, id, source, calendar, ref,
      * bei eigenem Urlaub awayFrom und awayTo, wenn man dabei verreist ist
      *
      * Mit $internal zusätzlich match (echter Titel eines Kalenders, der nur "Belegt" anzeigt).
@@ -821,7 +879,7 @@ class KalenderPlus extends IPSModuleStrict
         $editable = $this->ReadPropertyBoolean('TileEdit') && $this->ReadPropertyString('GoogleKey') !== '';
         foreach ($this->Sources() as $key => $source) {
             foreach ($cache[$key]['ev'] ?? [] as $ev) {
-                $extra = ['color' => $source['color'], 'source' => $source['name']];
+                $extra = ['color' => $source['color'], 'source' => $source['name'], 'calendar' => self::CalendarId($key)];
                 if (isset($ev['x']) && !$source['busy'] && $editable) {
                     $extra['ref'] = $ev['x'];
                 }
@@ -943,13 +1001,13 @@ class KalenderPlus extends IPSModuleStrict
     }
 
     /** Nächster Eintrag, der heute oder später beginnt. */
-    private function NextStart(array $map, string $today, array $cats): ?array
+    private function NextStart(array $map, string $today, array $cats, string $group = ''): ?array
     {
         foreach ($map as $date => $day) {
             $titles = [];
             foreach ($cats as $cat) {
                 foreach ($day[$cat] ?? [] as $e) {
-                    if ($e['start'] === $date) {
+                    if ($e['start'] === $date && ($group === '' || self::Group($e) === $group)) {
                         $titles[] = $e['title'];
                         $first ??= $cat;
                     }
@@ -1139,7 +1197,7 @@ class KalenderPlus extends IPSModuleStrict
         if ($this->ReadPropertyBoolean('TileEdit') && $this->ReadPropertyString('GoogleKey') !== '') {
             foreach ($this->Sources() as $key => $source) {
                 if ($source['gid'] !== '' && !$source['busy'] && !empty($this->Cache()['cals'][$key]['api'])) {
-                    $r[] = ['id' => substr(sha1($key), 0, 16), 'name' => $source['name']];
+                    $r[] = ['id' => self::CalendarId($key), 'name' => $source['name']];
                 }
             }
         }
@@ -1193,7 +1251,7 @@ class KalenderPlus extends IPSModuleStrict
             $ev = null;
             if ($action === 'NewGoogle') {
                 foreach (array_keys($sources) as $k) {
-                    if (substr(sha1($k), 0, 16) === ($in['cal'] ?? '')) {
+                    if (self::CalendarId($k) === ($in['cal'] ?? '')) {
                         $key = $k;
                     }
                 }

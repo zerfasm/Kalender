@@ -453,6 +453,35 @@ class KalenderPlusTest extends TestCaseSymconValidation
         });
     }
 
+    public function testCalendarSelection(): void
+    {
+        $day = date('Y-m-d');
+        $file = static fn (string $name, string $title): array => self::fileRow($name, 'vacation', self::calendar('DTSTART;VALUE=DATE:' . str_replace('-', '', $day) . "\r\nSUMMARY:$title"));
+        IPS_SetProperty($this->id, 'SchoolDE', false);
+        IPS_SetProperty($this->id, 'Files', json_encode([$file('Eins', 'A'), $file('', 'B')]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        PKAL_AddVacation($this->id, 'C', $day, $day);
+        PKAL_AddEvent($this->id, 'D', $day, $day, '', '');
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $m = json_decode(json_encode((new ReflectionMethod($module, 'MonthPayload'))->invoke($module, substr($day, 0, 7))), true);
+        $names = array_column($m['groups'], 'name', 'id');
+        $this->assertSame(['Eins', 'Ohne Namen', 'Urlaub', 'Feiertage', 'Eigene Termine', 'Jahreszeiten und besondere Tage'], array_values($names));
+        $this->assertStringNotContainsString(sha1($file('Eins', 'A')['Data']), json_encode($m));
+        $seen = [];
+        foreach ($m['days'] as $d) {
+            foreach ($d['e'] as $e) {
+                $this->assertArrayHasKey($e['g'], $names, 'Jeder Eintrag lässt sich ausblenden');
+                $d['d'] === $day && $seen[$e['t']] = $names[$e['g']];
+            }
+        }
+        $this->assertEquals(['A' => 'Eins', 'B' => 'Ohne Namen', 'C' => 'Urlaub', 'D' => 'Eigene Termine'], array_intersect_key($seen, ['A' => 1, 'B' => 1, 'C' => 1, 'D' => 1]));
+        // Zu jedem Kalender der nächste Urlaub, damit einer übrig bleibt, wenn andere ausgeblendet sind
+        $this->assertEqualsCanonicalizing(['A', 'B', 'C'], array_column(array_filter($m['up'], static fn (array $u): bool => $u['of'] === 'vacation'), 'title'));
+        $year = json_decode(json_encode((new ReflectionMethod($module, 'YearPayload'))->invoke($module, (int) date('Y'))), true);
+        $this->assertContains(['vacation', array_search('Eins', $names, true), 'A'], $year['days'][$day]['e']);
+    }
+
     public function testEntryValidation(): void
     {
         IPS_ApplyChanges($this->id);
@@ -569,7 +598,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
         {
             $eins = 'eins@group.calendar.google.com';
             $this->assertTrue(PKAL_Synchronize($this->id));
-            $this->expectOutputRegex('/Privat: Termine sind änderbar.*Verein: Termine sind änderbar/s');
+            $this->expectOutputRegex('/Privat: Termine sind änderbar.*Verein: Termine sind änderbar\.\nAlle Kalender wurden neu geladen/s');
             $this->assertTrue(PKAL_TestGoogle($this->id));
 
             $day = $this->Tile('2027-06-10');

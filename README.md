@@ -10,6 +10,7 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 - Termine, Urlaub, Müllabfuhr und freie Tage direkt in der Kachel anlegen, ändern und löschen
 - Vorhandene Google-Termine in der Kachel ändern und löschen, auch einzelne Termine einer Serie, in mehreren Kalendern
 - Fenster mit allen Angaben beim Antippen eines Eintrags
+- Kalender in der Kachel per Kästchen ein- und ausblenden, für jedes Gerät getrennt
 - Erinnerungen aufs Handy mit frei wählbarer Vorlaufzeit
 - Termine schalten Geräte, zum Beispiel die Heizung an Homeoffice-Tagen
 - Variable „Verreist heute“ zur Abfrage in anderen Modulen und Skripten
@@ -59,6 +60,15 @@ Wer das Modul vorher mit `Installer.php` angelegt hat, muss es einmal umstellen,
 
 Startansicht und Markierung der Einträge (farbiger Strich, farbiger Text, helle Farbfläche, volle Farbfläche oder farbiger Rahmen) stehen ganz oben in der Konfiguration. Die Markierung gilt für Monat, Woche und Tag. Auf schmalen Geräten zeigt der Monat Punkte. Sehr kleine Kacheln zeigen nur den heutigen Tag.
 
+## Kalender ein- und ausblenden
+
+Der Knopf **Kalender** oben in der Kachel öffnet eine Liste mit einem Kästchen je Kalender. Auch Urlaub, Feiertage, Schulferien, eigene Termine, Geburts- und Todestage sowie Jahreszeiten lassen sich dort ausblenden.
+
+- Die Auswahl gilt in Tag, Woche, Monat, Jahr und Liste. Der Planer zeigt immer alles.
+- Jedes Gerät merkt sich seine eigene Auswahl. Werden die Browserdaten gelöscht, sind wieder alle Kalender sichtbar.
+- Ausblenden ändert nur die Anzeige. Erinnerungen, Schaltregeln, Arbeitstage, Resturlaub und „Verreist heute“ laufen normal weiter.
+- Ausblenden ist kein Schutz vor Mitlesen. Dafür gibt es „Nur belegt anzeigen“.
+
 ## Google-Kalender verbinden
 
 1. [Google Kalender](https://calendar.google.com/) am Computer öffnen, Zahnrad, **Einstellungen**.
@@ -86,7 +96,7 @@ Google verlangt dafür eine eigene Anmeldung für das Modul, ein sogenanntes Die
 5. Das Dienstkonto anklicken, **Schlüssel**, **Schlüssel hinzufügen**, **Neuen Schlüssel erstellen**, **JSON**. Die Datei wird heruntergeladen.
 6. Im Modul unter „Google-Termine in der Kachel ändern“ die Datei auswählen und übernehmen. Nach erneutem Öffnen der Konfiguration steht dort eine E-Mail-Adresse.
 7. In Google Kalender jeden Kalender, den du ändern möchtest, für diese Adresse freigeben, Berechtigung **Termine ändern**.
-8. Im Modul unter „Urlaub“ das Bearbeiten in der Kachel erlauben, übernehmen, **Google-Zugriff testen** und danach **Kalender jetzt abrufen** anklicken.
+8. Im Modul unter „Urlaub“ das Bearbeiten in der Kachel erlauben, übernehmen, dann **Google-Zugriff testen** anklicken. Danach werden die Kalender neu geladen.
 
 Danach öffnet ein Tipp auf einen Termin das Fenster mit **Bearbeiten** und **Löschen**. Bei Serien wählst du, ob nur dieser Termin oder die ganze Serie gemeint ist. Neue Termine landen in dem Kalender, den du im Formular auswählst.
 
