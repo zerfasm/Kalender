@@ -265,7 +265,7 @@
             "items": [
                 {
                     "type": "Label",
-                    "caption": "Während eines Urlaubs mit dem Haken \"Verreist\" steht die Variable \"Verreist heute\" auf true, sonst auf false. Andere Module und Skripte können sie abfragen."
+                    "caption": "Die Variable \"Verreist heute\" steht nur auf true, solange ein Urlaub mit dem Haken \"Verreist\" läuft. Bist du nur einen Teil des Urlaubs weg, trage zusätzlich \"Verreist von\" und \"Verreist bis\" ein. Leer bedeutet den ganzen Urlaub. Andere Module und Skripte können die Variable abfragen."
                 },
                 {
                     "type": "List",
@@ -287,7 +287,7 @@
                         {
                             "name": "From",
                             "caption": "Von (TT.MM.JJJJ)",
-                            "width": "170px",
+                            "width": "150px",
                             "add": "",
                             "edit": {
                                 "type": "ValidationTextBox",
@@ -297,7 +297,7 @@
                         {
                             "name": "To",
                             "caption": "Bis (TT.MM.JJJJ)",
-                            "width": "170px",
+                            "width": "150px",
                             "add": "",
                             "edit": {
                                 "type": "ValidationTextBox",
@@ -308,9 +308,29 @@
                             "name": "Away",
                             "caption": "Verreist",
                             "width": "90px",
-                            "add": true,
+                            "add": false,
                             "edit": {
                                 "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "AwayFrom",
+                            "caption": "Verreist von",
+                            "width": "130px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^(\\d{1,2}\\.\\d{1,2}\\.\\d{4})?$"
+                            }
+                        },
+                        {
+                            "name": "AwayTo",
+                            "caption": "Verreist bis",
+                            "width": "130px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^(\\d{1,2}\\.\\d{1,2}\\.\\d{4})?$"
                             }
                         }
                     ]
@@ -881,7 +901,7 @@
                 },
                 {
                     "type": "Label",
-                    "caption": "\"Darf Verreist setzen\" wirkt nur beim Inhalt \"Urlaub (verreist)\". Ohne den Haken zählt der Urlaub, die Variable \"Verreist heute\" bleibt aber false. \"Nur belegt anzeigen\" ersetzt Titel und Ort überall durch \"Belegt\". \"Unverschlüsselt erlauben\" ist nur für Kalender im eigenen Heimnetz gedacht."
+                    "caption": "Kalender mit dem Inhalt \"Urlaub\" zählen als Urlaub, ändern aber nie die Variable \"Verreist heute\". \"Nur belegt anzeigen\" ersetzt Titel und Ort überall durch \"Belegt\". \"Unverschlüsselt erlauben\" ist nur für Kalender im eigenen Heimnetz gedacht."
                 },
                 {
                     "type": "List",
@@ -935,12 +955,8 @@
                                         "value": "waste"
                                     },
                                     {
-                                        "caption": "Urlaub (verreist)",
+                                        "caption": "Urlaub",
                                         "value": "vacation"
-                                    },
-                                    {
-                                        "caption": "Urlaub (zu Hause)",
-                                        "value": "vacation_home"
                                     },
                                     {
                                         "caption": "Geburtstage",
@@ -968,15 +984,6 @@
                             "add": 3900150,
                             "edit": {
                                 "type": "SelectColor"
-                            }
-                        },
-                        {
-                            "name": "Presence",
-                            "caption": "Darf Verreist setzen",
-                            "width": "200px",
-                            "add": false,
-                            "edit": {
-                                "type": "CheckBox"
                             }
                         },
                         {
@@ -1099,12 +1106,8 @@
                                         "value": "waste"
                                     },
                                     {
-                                        "caption": "Urlaub (verreist)",
+                                        "caption": "Urlaub",
                                         "value": "vacation"
-                                    },
-                                    {
-                                        "caption": "Urlaub (zu Hause)",
-                                        "value": "vacation_home"
                                     },
                                     {
                                         "caption": "Geburtstage",
@@ -1132,15 +1135,6 @@
                             "add": 9133302,
                             "edit": {
                                 "type": "SelectColor"
-                            }
-                        },
-                        {
-                            "name": "Presence",
-                            "caption": "Darf Verreist setzen",
-                            "width": "200px",
-                            "add": false,
-                            "edit": {
-                                "type": "CheckBox"
                             }
                         },
                         {
@@ -1219,7 +1213,7 @@
         {
             "code": 202,
             "icon": "error",
-            "caption": "Mindestens ein Datum ist ungültig. Bitte als TT.MM.JJJJ eingeben, Ende nicht vor Beginn"
+            "caption": "Mindestens ein Datum ist ungültig. Bitte als TT.MM.JJJJ eingeben, Ende nicht vor Beginn, \"Verreist\" nur innerhalb des Urlaubs"
         },
         {
             "code": 204,

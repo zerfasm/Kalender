@@ -115,17 +115,16 @@ class KalenderPlusTest extends TestCaseSymconValidation
         IPS_ApplyChanges($this->id);
         $this->assertFalse($away());
         $id = PKAL_AddVacation($this->id, 'Reise', $today, $today);
-        $this->assertTrue($away());
-        $this->assertTrue(json_decode(PKAL_GetDayInfo($this->id, ''), true)['away']);
+        $this->assertFalse($away(), 'Nur auf ausdrücklichen Wunsch');
+        $this->assertTrue(PKAL_IsVacation($this->id, ''));
         $module = IPS\InstanceManager::getInstanceInterface($this->id);
-        $module->RequestAction('SaveEntry', json_encode(['id' => $id, 'cat' => 'vacation', 'title' => 'Reise', 'from' => $today, 'to' => $today, 'home' => true]));
-        $this->assertFalse($away(), 'Zu Hause');
         $module->RequestAction('SaveEntry', json_encode(['id' => $id, 'cat' => 'vacation', 'title' => 'Reise', 'from' => $today, 'to' => $today, 'home' => false]));
         $this->assertTrue($away());
+        $this->assertTrue(json_decode(PKAL_GetDayInfo($this->id, ''), true)['away']);
         PKAL_DeleteEntry($this->id, $id);
         $this->assertFalse($away(), 'Nach dem Urlaub');
         $tomorrow = date('Y-m-d', strtotime('tomorrow'));
-        PKAL_AddVacation($this->id, 'Später', $tomorrow, $tomorrow);
+        $module->RequestAction('SaveEntry', json_encode(['cat' => 'vacation', 'title' => 'Später', 'from' => $tomorrow, 'to' => $tomorrow, 'home' => false]));
         $this->assertFalse($away(), 'Erst ab dem ersten Urlaubstag');
     }
 
@@ -288,9 +287,9 @@ class KalenderPlusTest extends TestCaseSymconValidation
         IPS_ApplyChanges($this->id);
         $this->assertTrue(PKAL_IsVacation($this->id, ''));
         $this->assertFalse(GetValue(IPS_GetObjectIDByIdent('Away', $this->id)));
-        IPS_SetProperty($this->id, 'Vacations', json_encode([['Name' => 'Alt', 'From' => $today, 'To' => $today]]));
+        IPS_SetProperty($this->id, 'Vacations', json_encode([['Name' => 'Neu', 'From' => $today, 'To' => $today, 'Away' => true]]));
         IPS_ApplyChanges($this->id);
-        $this->assertTrue(GetValue(IPS_GetObjectIDByIdent('Away', $this->id)), 'Einträge aus älteren Versionen gelten als verreist');
+        $this->assertTrue(GetValue(IPS_GetObjectIDByIdent('Away', $this->id)), 'Mit Haken');
     }
 
     public function testReminders(): void
@@ -528,26 +527,72 @@ class KalenderPlusTest extends TestCaseSymconValidation
         return array_column(json_decode(IPS_GetConfigurationForm($this->id), true)['elements'], null, 'name')[$name];
     }
 
-    public function testAwayNeedsPermissionPerCalendar(): void
+    public function testCalendarsNeverSetAway(): void
     {
-        $away = fn (): bool => GetValue(IPS_GetObjectIDByIdent('Away', $this->id));
-        $ics = self::calendar('DTSTART;VALUE=DATE:' . date('Ymd') . "\r\nSUMMARY:Geheimreise");
-        $set = function (array $more) use ($ics): void
-        {
+        $ics = self::calendar('DTSTART;VALUE=DATE:' . date('Ymd') . "\r\nSUMMARY:Reise");
+        foreach ([[], ['Presence' => true]] as $more) {
             IPS_SetProperty($this->id, 'Files', json_encode([self::fileRow('Familie', 'vacation', $ics, $more)]));
             IPS_ApplyChanges($this->id);
             PKAL_Synchronize($this->id);
-        };
-        $set([]);
-        $this->assertTrue(PKAL_IsVacation($this->id, ''));
-        $this->assertFalse($away(), 'Ohne Freigabe setzt ein Kalender "Verreist" nicht');
-        $set(['Presence' => true]);
-        $this->assertTrue($away());
-        $set(['Presence' => false]);
-        $this->assertFalse($away());
-        foreach (['presence', 'match'] as $internal) {
-            $this->assertStringNotContainsString('"' . $internal . '"', PKAL_GetEvents($this->id, '', '') . PKAL_GetDayInfo($this->id, ''));
+            $this->assertTrue(PKAL_IsVacation($this->id, ''));
+            $this->assertFalse(GetValue(IPS_GetObjectIDByIdent('Away', $this->id)));
         }
+        $this->assertStringNotContainsString('"match"', PKAL_GetEvents($this->id, '', '') . PKAL_GetDayInfo($this->id, ''));
+    }
+
+    public function testAwayForPartOfVacation(): void
+    {
+        IPS_ApplyChanges($this->id);
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $days = function (): array
+        {
+            $r = [];
+            for ($d = '2027-06-28'; $d <= '2027-07-25'; $d = Holidays::addDays($d, 1)) {
+                $info = json_decode(PKAL_GetDayInfo($this->id, $d), true);
+                $r['vacation'][] = $info['vacation'] ? $d : null;
+                $r['away'][] = $info['away'] ? $d : null;
+            }
+            return array_map(static fn (array $x): array => [count(array_filter($x)), array_values(array_filter($x))[0] ?? '', array_reverse(array_filter($x))[0] ?? ''], $r);
+        };
+        $entry = ['cat' => 'vacation', 'title' => 'Sommer', 'from' => '2027-07-01', 'to' => '2027-07-21', 'home' => false, 'awayFrom' => '2027-07-08', 'awayTo' => '2027-07-14'];
+        $module->RequestAction('SaveEntry', json_encode($entry));
+        $expected = ['vacation' => [21, '2027-07-01', '2027-07-21'], 'away' => [7, '2027-07-08', '2027-07-14']];
+        $this->assertSame($expected, $days());
+        $this->assertSame(15.0, (float) json_decode(PKAL_GetVacationBalance($this->id, 2027), true)['planned'], 'Der ganze Urlaub zählt');
+        $plan = (new ReflectionMethod($module, 'PlanPayload'))->invoke($module, 2027);
+        $this->assertSame(['2027-07-08', '2027-07-14'], $plan['vacations'][0]['v']);
+        foreach ([['awayFrom' => '2027-06-30'], ['awayTo' => '2027-07-22'], ['awayFrom' => '2027-07-15']] as $bad) {
+            try {
+                $module->RequestAction('SaveEntry', json_encode($bad + $entry));
+                $this->fail('Zeitraum außerhalb des Urlaubs');
+            } catch (InvalidArgumentException $e) {
+                $this->assertStringContainsString('innerhalb', $e->getMessage());
+            }
+        }
+        PKAL_DeleteEntry($this->id, json_decode(PKAL_GetEvents($this->id, '2027-07-05', '2027-07-05'), true)[0]['id'] ?? array_column(json_decode(PKAL_GetEvents($this->id, '2027-07-05', '2027-07-05'), true), 'id')[0]);
+        $this->assertSame(0, $days()['vacation'][0]);
+
+        // Dasselbe in der Konfiguration
+        $row = ['Name' => 'Sommer', 'From' => '01.07.2027', 'To' => '21.07.2027', 'Away' => true, 'AwayFrom' => '8.7.2027', 'AwayTo' => '14.07.2027'];
+        IPS_SetProperty($this->id, 'Vacations', json_encode([$row]));
+        IPS_ApplyChanges($this->id);
+        $this->assertSame($expected, $days());
+        IPS_SetProperty($this->id, 'Vacations', json_encode([['Away' => false] + $row]));
+        IPS_ApplyChanges($this->id);
+        $this->assertSame(0, $days()['away'][0]);
+        IPS_SetProperty($this->id, 'Vacations', json_encode([['AwayTo' => '30.07.2027'] + $row]));
+        IPS_ApplyChanges($this->id);
+        $this->assertSame(202, IPS_GetInstance($this->id)['InstanceStatus']);
+    }
+
+    public function testAwayPeriodFollowsVacation(): void
+    {
+        $e = ['home' => false, 'from' => '2027-07-01', 'to' => '2027-07-21', 'awayFrom' => '2027-07-08', 'awayTo' => '2027-07-14'];
+        $this->assertSame(['awayFrom' => '2028-07-08', 'awayTo' => '2028-07-14'], Planner::away($e, '2028-07-01', '2028-07-21'));
+        $move = static fn (string $from, string $to): array => array_intersect_key(Planner::moveAway($e, ['from' => $from, 'to' => $to] + $e), ['home' => 1, 'awayFrom' => 1, 'awayTo' => 1]);
+        $this->assertEquals(['home' => false, 'awayFrom' => '2027-07-10', 'awayTo' => '2027-07-16'], $move('2027-07-03', '2027-07-23'));
+        $this->assertEquals(['home' => false, 'awayFrom' => '2027-07-08', 'awayTo' => ''], $move('2027-07-01', '2027-07-10'));
+        $this->assertEquals(['home' => true, 'awayFrom' => '', 'awayTo' => ''], $move('2027-07-01', '2027-07-05'));
     }
 
     public function testNewInstanceIsStrict(): void
@@ -564,14 +609,16 @@ class KalenderPlusTest extends TestCaseSymconValidation
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);
         $old = ['configuration' => ['VacationDays' => 28.0,
-            'Calendars' => json_encode([['Name' => 'Alt', 'URL' => 'http://nas.local/a.ics', 'Active' => true], ['Name' => 'G', 'URL' => 'https://localhost:1/b.ics', 'Active' => true]]),
+            'Calendars' => json_encode([['Name' => 'Alt', 'URL' => 'http://nas.local/a.ics', 'Active' => true, 'Category' => 'vacation_home', 'Presence' => true], ['Name' => 'G', 'URL' => 'https://localhost:1/b.ics', 'Active' => true]]),
+            'Vacations' => json_encode([['Name' => 'Alt', 'From' => '01.07.2027', 'To' => '02.07.2027'], ['Name' => 'Zu Hause', 'From' => '01.08.2027', 'To' => '02.08.2027', 'Away' => false]]),
             'Files' => json_encode([['Name' => 'F', 'Data' => 'x', 'Color' => 5]])], 'attributes' => ['Entries' => '[]']];
         $new = json_decode($module->Migrate(json_encode($old)), true);
         $c = json_decode($new['configuration']['Calendars'], true);
-        $this->assertSame([true, true, false], [$c[0]['Presence'], $c[0]['Insecure'], $c[0]['Busy']]);
-        $this->assertSame([true, false, false], [$c[1]['Presence'], $c[1]['Insecure'], $c[1]['Busy']]);
+        $this->assertSame([true, false, 'vacation'], [$c[0]['Insecure'], $c[0]['Busy'], $c[0]['Category']]);
+        $this->assertSame([false, false], [$c[1]['Insecure'], $c[1]['Busy']]);
         $this->assertSame('http://nas.local/a.ics', $c[0]['URL']);
-        $this->assertTrue(json_decode($new['configuration']['Files'], true)[0]['Presence']);
+        $this->assertArrayNotHasKey('Presence', $c[0]);
+        $this->assertSame([true, false], array_column(json_decode($new['configuration']['Vacations'], true), 'Away'), 'Alter Urlaub gilt als verreist');
         $this->assertTrue($new['configuration']['TileEdit']);
         $this->assertSame('[]', $new['attributes']['Entries']);
         $this->assertSame('', $module->Migrate(json_encode($new)), 'Nur einmal');

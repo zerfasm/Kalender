@@ -6,7 +6,7 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 
 - Gesetzliche Feiertage für Deutschland (alle Bundesländer) und Thailand, jedes Land per Haken aktivierbar
 - Schulferien des gewählten Bundeslandes, täglich online aktualisiert, mit mitgeliefertem Stand für den Ausfall
-- Eigener Urlaub, verreist oder zu Hause, mit Resturlaub und Vorschlägen für Brückentage
+- Eigener Urlaub, auf Wunsch mit eigenem Verreist-Zeitraum, mit Resturlaub und Vorschlägen für Brückentage
 - Termine, Urlaub, Müllabfuhr und freie Tage direkt in der Kachel anlegen, ändern und löschen, auf Wunsch auch im Google Kalender
 - Erinnerungen aufs Handy mit frei wählbarer Vorlaufzeit
 - Termine schalten Geräte, zum Beispiel die Heizung an Homeoffice-Tagen
@@ -29,7 +29,9 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 
 Die geänderten Dateien ins Repository hochladen und das Modul in Module Control aktualisieren. Die Instanz nicht löschen, dann bleiben Einstellungen, Variablen und Einträge erhalten.
 
-Beim Update von einer Version vor 1.5 behalten vorhandene Kalender ihr Verhalten: Sie dürfen weiter „Verreist“ setzen, und `http://`-Adressen werden weiter abgerufen. Die Konfiguration weist aber darauf hin. Bitte die Freigaben einmal durchsehen.
+Beim Update von einer Version vor 1.5 werden vorhandene `http://`-Adressen weiter abgerufen. Die Konfiguration weist aber darauf hin.
+
+Seit Version 1.7 ändern verknüpfte Kalender und `.ics`-Dateien „Verreist heute“ nicht mehr. Ihr Urlaub zählt weiterhin als Urlaub.
 
 Mit Version 1.6 entfällt das Schalten einer eigenen Anwesenheitsvariable. Wer es genutzt hat, fragt stattdessen „Verreist heute“ ab. Lief beim Update gerade ein Urlaub, die eigene Variable einmal von Hand zurückstellen.
 
@@ -62,9 +64,8 @@ Startansicht und Markierung der Einträge (farbiger Strich, farbiger Text, helle
 
 Diese Verbindung liest nur. Zum Schreiben dient der nächste Abschnitt. Wer die Adresse kennt, kann den Kalender lesen. Sie steht verdeckt in der Konfiguration und wird vom Modul nicht ins Log geschrieben. Im Notfall bei Google **Zurücksetzen** wählen. Google liefert Änderungen über diese Adresse teils mit Verzögerung aus.
 
-Je Kalender gibt es drei Freigaben, die bei neuen Kalendern ausgeschaltet sind:
+Je Kalender gibt es zwei Einstellungen, die bei neuen Kalendern ausgeschaltet sind:
 
-- **Darf Verreist setzen:** Nur dann setzt Urlaub aus diesem Kalender die Variable „Verreist heute“. Als Urlaub zählt er in jedem Fall. Gibt es auch bei `.ics`-Dateien.
 - **Nur belegt anzeigen:** Kachel, Variablen, Erinnerungen und Skriptfunktionen zeigen statt Titel und Ort nur „Belegt“ und die Zeit. Gibt es auch bei `.ics`-Dateien. Schaltregeln und der Textfilter der Erinnerungen kennen den Titel weiterhin. Einträge, die in der Kachel selbst angelegt wurden, bleiben lesbar.
 - **Unverschlüsselt erlauben:** Abgerufen wird sonst nur über `https://`, auch bei Umleitungen. Die Ausnahme ist nur für Kalender im eigenen Heimnetz gedacht.
 
@@ -102,7 +103,11 @@ Unter **Aus Kalender** steht, welcher Kalender schalten darf. Leer sind das nur 
 
 ## Urlaub und Variable „Verreist heute“
 
-Während eines Urlaubs mit dem Haken **Verreist** steht die Variable „Verreist heute“ (Boolean, Ident `Away`) auf `true`, sonst auf `false`. Urlaub zu Hause setzt sie nicht. Einträge aus Versionen vor 1.4 gelten als verreist. Sie wechselt kurz nach Mitternacht oder sofort, wenn ein Eintrag für heute geändert wird.
+Die Variable „Verreist heute“ (Boolean, Ident `Away`) steht nur auf `true`, solange ein eigener Urlaub mit dem Haken **Verreist** läuft, sonst auf `false`. Bei neuem Urlaub ist der Haken aus.
+
+Bist du nur einen Teil des Urlaubs weg, zum Beispiel eine von drei Wochen, trage zusätzlich **Verreist von** und **Verreist bis** ein. Der ganze Zeitraum zählt weiter als Urlaub, „Verreist heute“ gilt nur an den Reisetagen. Mehrere Reisen in einem Urlaub lassen sich als getrennte Urlaubseinträge anlegen.
+
+Einträge aus Versionen vor 1.4 gelten als verreist. Die Variable wechselt kurz nach Mitternacht oder sofort, wenn ein Eintrag für heute geändert wird.
 
 Das Modul schaltet damit selbst nichts. Andere Module, Ereignisse oder Skripte können die Variable abfragen, zum Beispiel so:
 
@@ -110,7 +115,7 @@ Das Modul schaltet damit selbst nichts. Andere Module, Ereignisse oder Skripte k
 $verreist = GetValue(IPS_GetObjectIDByIdent('Away', $id));
 ```
 
-Urlaub aus einem Online-Kalender oder einer `.ics`-Datei zählt dafür nur, wenn dort **Darf Verreist setzen** eingeschaltet ist.
+Urlaub aus Online-Kalendern und `.ics`-Dateien ändert „Verreist heute“ nie.
 
 Für den Resturlaub den Jahresanspruch eintragen. Übertrag oder Sonderurlaub kommt je Jahr als Korrektur dazu. Gezählt werden nur Tage, die sonst Arbeitstage wären.
 
@@ -118,7 +123,7 @@ Für den Resturlaub den Jahresanspruch eintragen. Übertrag oder Sonderurlaub ko
 
 - **Keine Zugangsdaten auf GitHub:** Die JSON-Schlüsseldatei und die privaten iCal-Adressen gehören nur in die Konfiguration der Instanz, niemals in dieses Repository. Ist ein Schlüssel doch öffentlich geworden, ihn sofort in der Google Cloud Console löschen und einen neuen anlegen.
 - **Speicherort:** Symcon speichert die Konfiguration samt Schlüssel und Adressen in seiner Einstellungsdatei und damit auch in Backups. Backups deshalb nicht weitergeben.
-- **Fremde Einladungen:** Google kann Einladungen von Unbekannten automatisch in den Kalender eintragen. Kalender, die Geräte schalten oder „Verreist“ setzen, sollten deshalb eigene Kalender ohne Einladungen sein. In Google Kalender lässt sich unter **Termineinstellungen** festlegen, dass nur Einladungen bekannter Absender erscheinen. Alarmanlage und Türschlösser nicht allein von einem Kalender abhängig machen.
+- **Fremde Einladungen:** Google kann Einladungen von Unbekannten automatisch in den Kalender eintragen. Kalender, die Geräte schalten, sollten deshalb eigene Kalender ohne Einladungen sein. In Google Kalender lässt sich unter **Termineinstellungen** festlegen, dass nur Einladungen bekannter Absender erscheinen. Alarmanlage und Türschlösser nicht allein von einem Kalender abhängig machen.
 - **Kachel:** Das Bearbeiten in der Kachel ist bei neuen Instanzen ausgeschaltet und lässt sich unter „Urlaub“ einschalten. Danach kann jeder, der die Visualisierung bedienen darf, Einträge ändern und damit Regeln auslösen und „Verreist heute“ verändern. Das ist wichtig, wenn Alarmanlage oder Heizung diese Variable auswerten.
 - **Freigegebener Google-Kalender:** Wer den Kalender bearbeiten darf, in den das Modul schreibt, kann auch dessen Einträge im Modul verändern.
 - **Übertragene Daten:** Für die Schulferien wird nur das Bundesland abgefragt. Erinnerungen laufen mit Titel und Uhrzeit über den Push-Dienst von Symcon.
@@ -143,7 +148,7 @@ PKAL_IsVacation($id, '');                             // bool
 PKAL_GetWorkdays($id, 2027, 1);                       // Anzahl
 PKAL_GetDayInfo($id, '');                             // JSON mit allen Angaben zum Tag
 PKAL_GetEvents($id, '2027-01-01', '2027-01-31');      // JSON-Liste
-PKAL_AddVacation($id, 'Urlaub', '2027-08-02', '2027-08-13'); // liefert Kennung
+PKAL_AddVacation($id, 'Urlaub', '2027-08-02', '2027-08-13'); // liefert Kennung, setzt "Verreist" nicht
 PKAL_AddEvent($id, 'Zahnarzt', '2027-03-10', '2027-03-10', '10:00', '11:00'); // leere Uhrzeiten = ganztägig
 PKAL_DeleteEntry($id, $kennung);                      // bool
 PKAL_GetVacationBalance($id, 2027);                   // JSON: total, taken, planned, left

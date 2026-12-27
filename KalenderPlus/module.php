@@ -32,8 +32,8 @@ class KalenderPlus extends IPSModuleStrict
 
     private const MAX_DOWNLOAD = 8 * 1024 * 1024;
 
-    /** Ab diesem Stand sind die Freigaben je Kalender in der Konfiguration enthalten */
-    private const CONFIG_VERSION = 5;
+    /** Stand der Konfiguration, siehe Migrate() */
+    private const CONFIG_VERSION = 6;
 
     private ?array $cache = null;
 
@@ -96,14 +96,26 @@ class KalenderPlus extends IPSModuleStrict
             || ($data->attributes->ConfigVersion ?? 0) >= self::CONFIG_VERSION) {
             return '';
         }
-        $data->configuration->TileEdit ??= true;
-        foreach (['Calendars', 'Files'] as $property) {
+        if (($data->attributes->ConfigVersion ?? 0) < 5) {
+            $data->configuration->TileEdit ??= true;
+        }
+        foreach (['Calendars', 'Files', 'Vacations'] as $property) {
             $rows = json_decode((string) ($data->configuration->$property ?? ''), true);
             if (!is_array($rows)) {
                 continue;
             }
             foreach ($rows as &$row) {
-                $row += ['Presence' => true, 'Busy' => false];
+                if ($property === 'Vacations') {
+                    // Bis Version 1.3 gab es keinen Haken, dieser Urlaub gilt weiter als verreist
+                    $row += ['Away' => true, 'AwayFrom' => '', 'AwayTo' => ''];
+                    continue;
+                }
+                $row += ['Busy' => false];
+                // Verknüpfte Kalender unterscheiden seit 1.7 nicht mehr zwischen verreist und zu Hause
+                unset($row['Presence']);
+                if (($row['Category'] ?? '') === 'vacation_home') {
+                    $row['Category'] = 'vacation';
+                }
                 if ($property === 'Calendars') {
                     $row += ['Insecure' => self::IsPlainHttp((string) ($row['URL'] ?? ''))];
                 }
@@ -367,7 +379,7 @@ class KalenderPlus extends IPSModuleStrict
         return json_encode($this->Collect($from, $to), JSON_UNESCAPED_UNICODE);
     }
 
-    /** Trägt Urlaub ein (Datum "YYYY-MM-DD") und liefert die Kennung. Er gilt als verreist. */
+    /** Trägt Urlaub ein (Datum "YYYY-MM-DD") und liefert die Kennung. Er setzt "Verreist" nicht. */
     public function AddVacation(string $Name, string $From, string $To): string
     {
         return $this->SaveEntry(['cat' => 'vacation', 'title' => $Name, 'from' => $this->CheckDate($From), 'to' => $this->CheckDate($To)]);
@@ -546,7 +558,7 @@ class KalenderPlus extends IPSModuleStrict
                         'f'  => $e['color'] ?? null,
                         'id' => $e['id'] ?? null,
                         'm'  => $e['minutes'] ?? null,
-                        'o'  => empty($e['home']) ? null : 1,
+                        'v'  => ($e['awayFrom'] ?? '9') <= $date && $date <= ($e['awayTo'] ?? '') ? 1 : null,
                         's'  => $e['start'] === $e['end'] ? null : $e['start'],
                         'z'  => $e['start'] === $e['end'] ? null : $e['end']
                     ], static fn ($v): bool => $v !== null);
@@ -614,7 +626,7 @@ class KalenderPlus extends IPSModuleStrict
             for ($d = max($e['start'], "$year-01-01"); $d <= min($e['end'], "$year-12-31"); $d = Holidays::addDays($d, 1)) {
                 $days += (int) $this->IsRegularWork($d, $map[$d]);
             }
-            $vacations[] = ['t' => $e['title'], 's' => $e['start'], 'z' => $e['end'], 'n' => $days, 'o' => !empty($e['home'])];
+            $vacations[] = ['t' => $e['title'], 's' => $e['start'], 'z' => $e['end'], 'n' => $days, 'v' => isset($e['awayFrom']) ? [$e['awayFrom'], $e['awayTo']] : null];
         }
         usort($vacations, static fn (array $a, array $b): int => $a['s'] <=> $b['s']);
         return ['type' => 'plan', 'year' => (string) $year, 'today' => $today, 'edit' => $this->ReadPropertyBoolean('TileEdit'), 'google' => $this->ReadPropertyBoolean('GoogleEnabled'),
@@ -660,10 +672,11 @@ class KalenderPlus extends IPSModuleStrict
 
     /**
      * Alle Einträge zwischen $from und $to (einschließlich).
-     * Felder: cat, title, start, end (Y-m-d, einschließlich), optional time, timeEnd, location, color, id, home, source
+     * Felder: cat, title, start, end (Y-m-d, einschließlich), optional time, timeEnd, location, color, id, source,
+     * bei eigenem Urlaub awayFrom und awayTo, wenn man dabei verreist ist
      *
-     * Mit $internal zusätzlich match (echter Titel eines Kalenders, der nur "Belegt" anzeigt) und presence (darf
-     * "Verreist" setzen). Diese Angaben dürfen nie angezeigt, gesendet oder ins Protokoll geschrieben werden.
+     * Mit $internal zusätzlich match (echter Titel eines Kalenders, der nur "Belegt" anzeigt).
+     * Diese Angabe darf nie angezeigt, gesendet oder ins Protokoll geschrieben werden.
      */
     private function Collect(string $from, string $to, bool $internal = false): array
     {
@@ -731,13 +744,10 @@ class KalenderPlus extends IPSModuleStrict
             }
         }
         foreach ($this->ConfiguredVacations() as $v) {
-            $add('vacation', $v['name'], $v['from'], $v['to'], $v['home'] ? ['home' => true] : []);
+            $add('vacation', $v['name'], $v['from'], $v['to'], Planner::away($v, $v['from'], $v['to']));
         }
         foreach ($this->Entries() as $id => $v) {
             $extra = ['id' => $id];
-            if ($v['home']) {
-                $extra['home'] = true;
-            }
             if ($v['time'] !== '') {
                 $extra += ['time' => $v['time'], 'timeEnd' => $v['timeEnd']];
             }
@@ -751,13 +761,14 @@ class KalenderPlus extends IPSModuleStrict
                 // In Google wurden einzelne Termine der Serie verschoben oder gelöscht
                 foreach ($v['inst'] as [$s, $e, $time, $timeEnd, $title, $location]) {
                     $last = $timeEnd === '00:00' && $e > $s ? Holidays::addDays($e, -1) : $e;
-                    $add($v['cat'], $title, $s, $last, ['id' => $id] + ($v['home'] ? ['home' => true] : [])
+                    $add($v['cat'], $title, $s, $last, ['id' => $id] + ($v['cat'] === 'vacation' ? Planner::away($v, $s, $last) : [])
                         + ($time === '' ? [] : ['time' => $time, 'timeEnd' => $timeEnd]) + ($location === '' ? [] : ['location' => $location]));
                 }
                 continue;
             }
             foreach (Planner::occurrences($v['from'], $end, $v['repeat'], $v['until'], $from, $to) as $d) {
-                $add($v['cat'], $v['title'], $d, Holidays::addDays($d, $span), $extra);
+                $last = Holidays::addDays($d, $span);
+                $add($v['cat'], $v['title'], $d, $last, $extra + ($v['cat'] === 'vacation' ? Planner::away($v, $d, $last) : []));
             }
         }
 
@@ -770,9 +781,6 @@ class KalenderPlus extends IPSModuleStrict
                     continue;
                 }
                 $extra = ['color' => $source['color'], 'source' => $source['name']];
-                if ($internal && $source['presence']) {
-                    $extra['presence'] = true;
-                }
                 if (isset($ev['l']) && !$source['busy']) {
                     $extra['location'] = $ev['l'];
                 }
@@ -784,10 +792,6 @@ class KalenderPlus extends IPSModuleStrict
                     $title = 'Belegt';
                 }
                 $cat = $source['cat'];
-                if ($cat === 'vacation_home') {
-                    $cat = 'vacation';
-                    $extra['home'] = true;
-                }
                 if ($ev['a']) {
                     $add($cat, $title, $ev['s'], $ev['e'], $extra);
                     continue;
@@ -848,11 +852,11 @@ class KalenderPlus extends IPSModuleStrict
         return $map;
     }
 
-    /** Verreist: ein Urlaub mit diesem Haken. Aus Kalendern und Dateien nur, wenn sie dafür freigegeben sind. */
+    /** Verreist: nur eigener Urlaub mit diesem Haken. Verknüpfte Kalender und Dateien haben darauf keinen Einfluss. */
     private function IsAway(string $date): bool
     {
-        foreach ($this->Collect($date, $date, true) as $e) {
-            if ($e['cat'] === 'vacation' && empty($e['home']) && (!isset($e['source']) || isset($e['presence']))) {
+        foreach ($this->Collect($date, $date) as $e) {
+            if (isset($e['awayFrom']) && $e['awayFrom'] <= $date && $date <= $e['awayTo']) {
                 return true;
             }
         }
@@ -963,6 +967,12 @@ class KalenderPlus extends IPSModuleStrict
             throw new InvalidArgumentException('Der Zeitraum ist zu lang');
         }
         $until = $repeat !== '' && $text('until', 10) !== '' ? $this->CheckDate($text('until', 10)) : '';
+        $home = $cat !== 'vacation' || (bool) ($in['home'] ?? true);
+        $awayFrom = !$home && $text('awayFrom', 10) !== '' ? $this->CheckDate($text('awayFrom', 10)) : $from;
+        $awayTo = !$home && $text('awayTo', 10) !== '' ? $this->CheckDate($text('awayTo', 10)) : $to;
+        if ($awayFrom < $from || $awayTo > $to || $awayTo < $awayFrom) {
+            throw new InvalidArgumentException('Der Verreist-Zeitraum muss innerhalb des Urlaubs liegen');
+        }
         $title = $text('title', 120);
         $clock = static fn (int $m): string => sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
         $entry = [
@@ -974,7 +984,10 @@ class KalenderPlus extends IPSModuleStrict
             'timeEnd'  => $timed ? $clock($timeEnd) : '',
             'repeat'   => $repeat,
             'until'    => $until,
-            'home'     => $cat === 'vacation' && !empty($in['home']),
+            'home'     => $cat === 'vacation' && $home,
+            // Leer bedeutet: den ganzen Urlaub
+            'awayFrom' => $awayFrom === $from ? '' : $awayFrom,
+            'awayTo'   => $awayTo === $to ? '' : $awayTo,
             'location' => $cat === 'event' ? $text('location', 120) : '',
             'google'   => $this->ReadPropertyBoolean('GoogleEnabled') && (bool) ($in['google'] ?? true)
         ];
@@ -1166,6 +1179,7 @@ class KalenderPlus extends IPSModuleStrict
                 $new = $entry;
                 if (($event['updated'] ?? '') !== ($entry['gup'] ?? '')) {
                     $new = array_merge($new, Google::fromEvent($event), ['gup' => (string) ($event['updated'] ?? '')]);
+                    $new = Planner::moveAway($entry, $new);
                     if (empty($event['recurrence'])) {
                         $new = array_merge($new, ['repeat' => '', 'until' => '']);
                     }
@@ -1590,8 +1604,15 @@ class KalenderPlus extends IPSModuleStrict
             if ($from !== null && $to !== null) {
                 $from = vsprintf('%04d-%02d-%02d', $from);
                 $to = vsprintf('%04d-%02d-%02d', $to);
-                if ($to >= $from) {
-                    $r[] = ['name' => (string) ($row['Name'] ?? 'Urlaub'), 'from' => $from, 'to' => $to, 'home' => !($row['Away'] ?? true)];
+                $away = ['awayFrom' => $from, 'awayTo' => $to];
+                foreach (['awayFrom' => 'AwayFrom', 'awayTo' => 'AwayTo'] as $key => $column) {
+                    if (($row['Away'] ?? false) && trim((string) ($row[$column] ?? '')) !== '') {
+                        $d = self::ParseGerman((string) $row[$column], true);
+                        $away[$key] = $d === null ? '' : vsprintf('%04d-%02d-%02d', $d);
+                    }
+                }
+                if ($to >= $from && $away['awayFrom'] >= $from && $away['awayTo'] <= $to && $away['awayTo'] >= $away['awayFrom']) {
+                    $r[] = ['name' => (string) ($row['Name'] ?? 'Urlaub'), 'from' => $from, 'to' => $to, 'home' => !($row['Away'] ?? false)] + $away;
                 }
             }
         }
@@ -1620,7 +1641,6 @@ class KalenderPlus extends IPSModuleStrict
                     'file'  => $field === 'Data',
                     'data'  => $data,
                     // Fehlt eine Freigabe, gilt sie als nicht erteilt
-                    'presence' => (bool) ($row['Presence'] ?? false),
                     'insecure' => (bool) ($row['Insecure'] ?? false),
                     'busy'     => (bool) ($row['Busy'] ?? false),
                     'cat'   => (string) ($row['Category'] ?? 'event'),

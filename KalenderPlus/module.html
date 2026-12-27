@@ -264,7 +264,7 @@
     var li = el('li');
     li.appendChild(colour(el('span', 'dot'), entry));
     var t = el('span', 't', entry.t);
-    var sub = [entry.c === 'vacation' ? (entry.o ? 'Urlaub zu Hause' : 'Urlaub, verreist') : LABEL[entry.c], entry.l].filter(Boolean).join(', ');
+    var sub = [entry.c === 'vacation' ? (entry.v ? 'Urlaub, verreist' : 'Urlaub') : LABEL[entry.c], entry.l].filter(Boolean).join(', ');
     if (sub) t.appendChild(el('div', 'sub', sub));
     li.appendChild(t);
     if (entry.h) li.appendChild(el('span', 'r', entry.h));
@@ -516,7 +516,8 @@
     });
     list('Eingetragener Urlaub', p.vacations, 'Noch kein Urlaub eingetragen', function (v) {
       var li = el('li'), t = el('span', 't', v.t);
-      t.appendChild(el('div', 'sub', range(v.s, v.z) + (v.o ? ', zu Hause' : ', verreist')));
+      t.appendChild(el('div', 'sub', range(v.s, v.z)));
+      if (v.v) t.appendChild(el('div', 'sub', 'Verreist' + (v.v[0] === v.s && v.v[1] === v.z ? '' : ' ' + range(v.v[0], v.v[1]))));
       li.appendChild(t);
       li.appendChild(el('span', 'r', days(v.n, 'Tag', 'Tage')));
       return li;
@@ -627,7 +628,9 @@
     f.location.maxLength = 120;
     field('repeat', 'Wiederholen', '', p.repeat || '', '', REPEATS);
     var until = field('until', 'Endet am (leer = nie)', 'date', p.until || '');
-    var away = field('away', 'Verreist (nicht zu Hause)', 'checkbox', !p.home, 'check full');
+    var away = field('away', 'Verreist', 'checkbox', !!p.id && p.cat === 'vacation' && !p.home, 'check full');
+    var away1 = field('awayFrom', 'Verreist von', 'date', p.awayFrom || p.from), away2 = field('awayTo', 'Verreist bis', 'date', p.awayTo || p.to);
+    var whole = [p.from, p.to];
     var google = field('google', 'Auch in Google Kalender speichern', 'checkbox', p.id ? !!p.google : true, 'check full');
     var error = el('div', 'error full');
     error.setAttribute('role', 'alert');
@@ -637,6 +640,7 @@
       t1.hidden = t2.hidden = !timed || f.all.checked;
       loc.hidden = c !== 'event';
       away.hidden = c !== 'vacation';
+      away1.hidden = away2.hidden = away.hidden || !f.away.checked;
       until.hidden = !f.repeat.value;
       google.hidden = !m.google;
       f.title.placeholder = KINDS.find(function (k) { return k[0] === c; })[1];
@@ -644,7 +648,15 @@
     f.cat.addEventListener('change', function () { if (f.cat.value === 'waste') f.all.checked = true; adapt(); });
     f.all.addEventListener('change', adapt);
     f.repeat.addEventListener('change', adapt);
-    f.from.addEventListener('change', function () { if (f.to.value < f.from.value) f.to.value = f.from.value; });
+    f.away.addEventListener('change', adapt);
+    // Wer den Verreist-Zeitraum nicht eingeschränkt hat, bekommt ihn mit dem Urlaub mitgeführt
+    function follow() {
+      if (f.awayFrom.value === whole[0]) f.awayFrom.value = f.from.value;
+      if (f.awayTo.value === whole[1]) f.awayTo.value = f.to.value;
+      whole = [f.from.value, f.to.value];
+    }
+    f.from.addEventListener('change', function () { if (f.to.value < f.from.value) f.to.value = f.from.value; follow(); });
+    f.to.addEventListener('change', follow);
     f.time.addEventListener('change', function () {
       if (f.time.value && f.from.value === f.to.value && f.timeEnd.value <= f.time.value) {
         var n = Math.min(1439, +f.time.value.slice(0, 2) * 60 + +f.time.value.slice(3) + 60);
@@ -666,13 +678,14 @@
         : span >= max ? 'Der Zeitraum ist zu lang' + (f.repeat.value ? ' für diese Wiederholung.' : '.')
         : timed && (!f.time.value || !f.timeEnd.value) ? 'Bitte Uhrzeiten angeben oder „Ganztägig“ wählen.'
         : timed && !span && f.timeEnd.value < f.time.value ? 'Das Ende liegt vor dem Beginn.'
+        : !away1.hidden && (!f.awayFrom.value || !f.awayTo.value || f.awayFrom.value < f.from.value || f.awayTo.value > f.to.value || f.awayTo.value < f.awayFrom.value) ? 'Der Verreist-Zeitraum muss innerhalb des Urlaubs liegen.'
         : f.repeat.value && f.until.value && f.until.value < f.from.value ? 'Die Wiederholung endet vor dem ersten Termin.' : '';
       if (error.textContent) return;
       save.disabled = true;
       requestAction('SaveEntry', JSON.stringify({
         id: p.id || '', cat: f.cat.value, title: f.title.value, from: f.from.value, to: f.to.value,
         time: timed ? f.time.value : '', timeEnd: timed ? f.timeEnd.value : '', location: f.location.value,
-        repeat: f.repeat.value, until: f.repeat.value ? f.until.value : '', home: !f.away.checked, google: !!m.google && f.google.checked
+        repeat: f.repeat.value, until: f.repeat.value ? f.until.value : '', home: !f.away.checked, awayFrom: away1.hidden ? '' : f.awayFrom.value, awayTo: away2.hidden ? '' : f.awayTo.value, google: !!m.google && f.google.checked
       }));
       adding = null;
       select(f.from.value);
