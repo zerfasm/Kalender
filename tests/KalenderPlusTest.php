@@ -8,8 +8,10 @@ include_once $stubs . '/autoload.php';
 include_once $stubs . '/Validator.php';
 include_once __DIR__ . '/../KalenderPlus/module.php';
 
+use KalenderPlus\Google;
 use KalenderPlus\Holidays;
 use KalenderPlus\ICS;
+use KalenderPlus\Planner;
 
 class KalenderPlusTest extends TestCaseSymconValidation
 {
@@ -19,10 +21,12 @@ class KalenderPlusTest extends TestCaseSymconValidation
     {
         date_default_timezone_set('Europe/Berlin');
         IPS\Kernel::reset();
+        IPS\ModuleLoader::loadLibrary(getenv('SYMCON_STUBS') . '/CoreStubs/library.json');
         IPS\ModuleLoader::loadLibrary(__DIR__ . '/../library.json');
         $module = json_decode(file_get_contents(__DIR__ . '/../KalenderPlus/module.json'), true);
         $this->id = IPS_CreateInstance($module['id']);
         IPS_SetProperty($this->id, 'SchoolDE', true);
+        IPS_SetProperty($this->id, 'TileEdit', true);
     }
 
     public function testValidate(): void
@@ -39,7 +43,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $walk = static function (array $items) use (&$walk, &$names): void
         {
             foreach ($items as $i) {
-                if (isset($i['name'])) {
+                if (isset($i['name']) && $i['type'] !== 'Label') {
                     $names[] = $i['name'];
                 }
                 $walk($i['items'] ?? []);
@@ -143,7 +147,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
     {
         IPS_ApplyChanges($this->id);
         $module = IPS\InstanceManager::getInstanceInterface($this->id);
-        $module->RequestAction('AddVacation', json_encode(['name' => '</script><b>x', 'from' => date('Y-m-d'), 'to' => date('Y-m-d')]));
+        $module->RequestAction('SaveEntry', json_encode(['cat' => 'vacation', 'title' => '</script><b>x', 'from' => date('Y-m-d'), 'to' => date('Y-m-d')]));
         $html = $module->GetVisualizationTile();
         $this->assertSame(2, substr_count($html, '</script>'), 'Fremde Texte dürfen das Skript nicht beenden');
         $this->assertFalse(PKAL_IsWorkday($this->id, date('Y-m-d')));
@@ -153,7 +157,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
         IPS_SetProperty($this->id, 'TileEdit', false);
         IPS_ApplyChanges($this->id);
         $this->expectException(Exception::class);
-        $module->RequestAction('AddVacation', '{}');
+        $module->RequestAction('SaveEntry', json_encode(['cat' => 'event', 'from' => date('Y-m-d'), 'to' => date('Y-m-d')]));
     }
 
     public function testSeveralCalendarsAndFile(): void
@@ -168,7 +172,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $dir], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
         usleep(500000);
         try {
-            $row = static fn (string $n, string $u, string $c): array => ['Active' => true, 'Name' => $n, 'URL' => $u, 'Category' => $c, 'Color' => 255];
+            $row = static fn (string $n, string $u, string $c): array => ['Active' => true, 'Name' => $n, 'URL' => $u, 'Category' => $c, 'Color' => 255, 'Insecure' => true];
             $rows = [$row('Familie', "http://127.0.0.1:$port/a.ics", 'event'), $row('Arbeit', "http://127.0.0.1:$port/b.ics", 'vacation')];
             IPS_SetProperty($this->id, 'Calendars', json_encode($rows));
             IPS_SetProperty($this->id, 'Files', json_encode([['Active' => true, 'Name' => 'Datei', 'Category' => 'event', 'Color' => 255,
@@ -235,5 +239,514 @@ class KalenderPlusTest extends TestCaseSymconValidation
     {
         $subs = array_keys(array_filter(Holidays::thailand(2027), static fn (array $n): bool => str_starts_with($n[0], 'Ersatz')));
         $this->assertSame(['2027-02-22', '2027-05-03', '2027-07-20', '2027-10-25', '2027-12-06'], $subs);
+    }
+
+    public function testOversizedCalendars(): void
+    {
+        $run = static fn (string $lines): int => count(ICS::expand("BEGIN:VCALENDAR\nBEGIN:VEVENT\nUID:1\nDTSTART:20260101T100000Z\n$lines\nSUMMARY:x\nEND:VEVENT\nEND:VCALENDAR", strtotime('2026-01-01'), strtotime('2029-01-01'), new DateTimeZone('Europe/Berlin')));
+        $start = microtime(true);
+        $this->assertSame(1, $run('RRULE:FREQ=MONTHLY;COUNT=99999;BYDAY=' . str_repeat('MO,', 200000) . 'MO'));
+        $this->assertSame(1, $run('RRULE:FREQ=DAILY;BYSETPOS=' . str_repeat('1,', 500000) . '1'));
+        $this->assertSame(1, $run('DURATION:P99999999999999999999D'));
+        $this->assertSame(1, $run('RRULE:FREQ=DAILY;INTERVAL=9223372036854775807'));
+        $this->assertSame(2, $run('RDATE:' . str_repeat('20270101,', 300000) . '20270101'));
+        $this->assertSame(1, $run(str_repeat('X;a=' . str_repeat(',', 60) . "\"\n", 200)));
+        $this->assertLessThan(5, microtime(true) - $start);
+    }
+
+    public function testReminderTimes(): void
+    {
+        $at = static fn (...$a): string => date('Y-m-d H:i', Planner::reminderAt(...$a));
+        $day = 1440;
+        $this->assertSame('2027-03-07 09:00', $at('2027-03-10', null, 3, 'days', 540, 420, 1320));
+        $this->assertSame('2027-03-10 09:30', $at('2027-03-10', 600, 30, 'minutes', 0, 420, 1320));
+        // Ruhezeit: danach, oder bei frühen Terminen am Vorabend
+        $this->assertSame('2027-03-10 07:00', $at('2027-03-10', 540, 4, 'hours', 0, 420, 1320));
+        $this->assertSame('2027-03-09 22:00', $at('2027-03-10', 360, 30, 'minutes', 0, 420, 1320));
+        $this->assertSame('2027-03-10 05:30', $at('2027-03-10', 360, 30, 'minutes', 0, 0, $day));
+        // Zeitumstellung am 28.03.2027
+        $this->assertSame('2027-03-27 18:00', $at('2027-03-28', null, 1, 'days', 1080, 0, $day));
+        $this->assertSame('2027-03-28 09:30', $at('2027-03-28', 600, 30, 'minutes', 0, 0, $day));
+        // Sendezeitraum über Mitternacht
+        $this->assertSame('2027-03-10 20:00', $at('2027-03-11', 600, 20, 'hours', 0, 1200, 360));
+    }
+
+    public function testOccurrences(): void
+    {
+        $this->assertSame(['2027-01-11', '2027-01-25'], Planner::occurrences('2026-12-28', '2026-12-28', '2week', '', '2027-01-05', '2027-02-05'));
+        $this->assertSame(['2027-01-31', '2027-03-31'], Planner::occurrences('2026-12-31', '2026-12-31', 'month', '', '2027-01-01', '2027-04-15'));
+        $this->assertSame(['2028-02-29'], Planner::occurrences('2024-02-29', '2024-02-29', 'year', '', '2025-01-01', '2031-01-01'));
+        $this->assertSame(['2026-12-30'], Planner::occurrences('2026-12-30', '2027-01-02', '', '', '2027-01-01', '2027-01-31'));
+        $this->assertSame(['2027-01-04'], Planner::occurrences('2027-01-04', '2027-01-04', 'week', '2027-01-10', '2027-01-01', '2027-12-31'));
+    }
+
+    public function testBridgesAndBalance(): void
+    {
+        IPS_SetProperty($this->id, 'VacationDays', 28.5);
+        IPS_SetProperty($this->id, 'VacationAdjust', json_encode([['Year' => 2027, 'Days' => 3]]));
+        IPS_ApplyChanges($this->id);
+        $bridges = array_column(json_decode(PKAL_GetBridgeDays($this->id, 2027), true), null, 'from');
+        $this->assertSame([1, '2027-05-06', '2027-05-09', 4], [$bridges['2027-05-07']['need'], $bridges['2027-05-07']['start'], $bridges['2027-05-07']['end'], $bridges['2027-05-07']['total']]);
+        $this->assertSame(10, $bridges['2027-03-22']['total']);
+        $id = PKAL_AddVacation($this->id, 'Brücke', '2027-05-06', '2027-05-09');
+        $balance = json_decode(PKAL_GetVacationBalance($this->id, 2027), true);
+        $this->assertEquals(['total' => 31.5, 'taken' => 0, 'planned' => 1, 'left' => 30.5], $balance);
+        $this->assertNotContains('2027-05-07', array_column(json_decode(PKAL_GetBridgeDays($this->id, 2027), true), 'from'));
+        $this->assertTrue(PKAL_DeleteEntry($this->id, $id));
+    }
+
+    public function testVacationAtHome(): void
+    {
+        $var = IPS_CreateVariable(0);
+        SetValue($var, true);
+        $today = date('d.m.Y');
+        IPS_SetProperty($this->id, 'PresenceEnabled', true);
+        IPS_SetProperty($this->id, 'PresenceVariable', $var);
+        IPS_SetProperty($this->id, 'Vacations', json_encode([['Name' => 'Balkon', 'From' => $today, 'To' => $today, 'Away' => false]]));
+        IPS_ApplyChanges($this->id);
+        $this->assertTrue(GetValue($var), 'Zu Hause bleibt anwesend');
+        $this->assertTrue(PKAL_IsVacation($this->id, ''));
+        $this->assertFalse(GetValue(IPS_GetObjectIDByIdent('Away', $this->id)));
+        IPS_SetProperty($this->id, 'Vacations', json_encode([['Name' => 'Alt', 'From' => $today, 'To' => $today]]));
+        IPS_ApplyChanges($this->id);
+        $this->assertFalse(GetValue($var), 'Einträge aus älteren Versionen gelten als verreist');
+    }
+
+    public function testReminders(): void
+    {
+        $visu = IPS_CreateInstance('{B5B875BB-9B76-45FD-4E67-2607E45B3AC4}');
+        $sent = fn (): int => IPS\InstanceManager::getInstanceInterface($visu)->PostNotificationEx('', '', '', '', 0);
+        $rule = static fn (string $cat, int $n, string $unit): array => ['Active' => true, 'Category' => $cat, 'Text' => '', 'Amount' => $n, 'Unit' => $unit, 'Time' => '00:00'];
+        IPS_SetProperty($this->id, 'EnableDE', false);
+        IPS_SetProperty($this->id, 'EnableTH', false);
+        IPS_SetProperty($this->id, 'ReminderFrom', '00:00');
+        IPS_SetProperty($this->id, 'ReminderTo', '24:00');
+        IPS_SetProperty($this->id, 'ReminderTargets', json_encode([['Active' => true, 'Instance' => $visu, 'Sound' => 'bell']]));
+        IPS_SetProperty($this->id, 'Reminders', json_encode([$rule('waste', 1, 'days')]));
+        IPS_SetProperty($this->id, 'ReminderEnabled', true);
+        $tomorrow = date('Ymd', strtotime('tomorrow'));
+        $file = static fn (string $uid): array => ['Active' => true, 'Name' => 'Müll', 'Category' => 'waste', 'Color' => 1,
+            'Data' => base64_encode("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:$uid\r\nDTSTART;VALUE=DATE:$tomorrow\r\nSUMMARY:$uid\r\nEND:VEVENT\r\nEND:VCALENDAR")];
+        IPS_ApplyChanges($this->id);
+        $this->assertSame(1, $sent());
+        IPS_SetProperty($this->id, 'Files', json_encode([$file('Biotonne'), $file('Papier')]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        $this->assertSame(3, $sent(), 'Zwei fällige Einträge ergeben eine gemeinsame Nachricht');
+        PKAL_CheckSchedule($this->id);
+        $this->assertSame(4, $sent(), 'Keine doppelte Nachricht');
+        $this->assertStringContainsString('Morgen: Biotonne', GetValue(IPS_GetObjectIDByIdent('LastReminder', $this->id)));
+        $this->assertStringContainsString('Biotonne', GetValue(IPS_GetObjectIDByIdent('WasteTomorrow', $this->id)));
+        IPS_SetProperty($this->id, 'ReminderEnabled', false);
+        IPS_SetProperty($this->id, 'Files', json_encode([$file('Restmüll')]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        $this->assertSame(5, $sent(), 'Abgeschaltet wird nichts gesendet');
+        IPS_SetProperty($this->id, 'ReminderEnabled', true);
+        IPS_SetProperty($this->id, 'Reminders', json_encode([['Time' => '9 Uhr'] + $rule('waste', 1, 'days')]));
+        IPS_ApplyChanges($this->id);
+        $this->assertSame(204, IPS_GetInstance($this->id)['InstanceStatus']);
+    }
+
+    public function testRules(): void
+    {
+        $heat = IPS_CreateVariable(2);
+        $light = IPS_CreateVariable(0);
+        $rule = static fn (array $x): string => json_encode([$x + ['Active' => true, 'Text' => 'homeoffice', 'Category' => 'event', 'Source' => '', 'Variable' => $heat, 'ValueOn' => '21,5', 'ValueOff' => '18', 'Lead' => 0, 'DayFrom' => '00:00', 'DayTo' => '24:00']]);
+        IPS_SetProperty($this->id, 'RulesEnabled', true);
+        IPS_SetProperty($this->id, 'Rules', $rule([]));
+        IPS_ApplyChanges($this->id);
+        $day = date('Y-m-d');
+        $id = PKAL_AddEvent($this->id, 'Homeoffice Büro', $day, $day, '', '');
+        $this->assertSame(21.5, GetValue($heat));
+        SetValue($heat, 20.0);
+        PKAL_CheckSchedule($this->id);
+        $this->assertSame(20.0, GetValue($heat), 'Manuelle Änderung bleibt');
+        PKAL_DeleteEntry($this->id, $id);
+        $this->assertSame(18.0, GetValue($heat));
+        // Fremde Kalender schalten nur, wenn sie in der Regel genannt sind
+        $ics = 'BEGIN:VCALENDAR' . "\nBEGIN:VEVENT\nUID:f\nDTSTART;VALUE=DATE:" . date('Ymd') . "\nSUMMARY:Homeoffice\nEND:VEVENT\nEND:VCALENDAR";
+        IPS_SetProperty($this->id, 'Files', json_encode([['Active' => true, 'Name' => 'Fremd', 'Category' => 'event', 'Color' => 1, 'Data' => base64_encode($ics)]]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        $this->assertSame(18.0, GetValue($heat));
+        IPS_SetProperty($this->id, 'Rules', $rule(['Source' => 'fremd']));
+        IPS_ApplyChanges($this->id);
+        PKAL_CheckSchedule($this->id);
+        $this->assertSame(21.5, GetValue($heat));
+        IPS_SetProperty($this->id, 'Rules', $rule(['Source' => 'Privat', 'Variable' => $light, 'ValueOn' => 'an', 'ValueOff' => '']));
+        IPS_ApplyChanges($this->id);
+        PKAL_AddEvent($this->id, 'Homeoffice', $day, $day, '', '');
+        $this->assertFalse(GetValue($light));
+        IPS_SetProperty($this->id, 'Rules', $rule(['Variable' => $light, 'ValueOn' => 'vielleicht']));
+        IPS_ApplyChanges($this->id);
+        $this->assertSame(204, IPS_GetInstance($this->id)['InstanceStatus']);
+    }
+
+    public function testEntryValidation(): void
+    {
+        IPS_ApplyChanges($this->id);
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $bad = 0;
+        $base = ['cat' => 'event', 'title' => 'x', 'from' => '2027-05-01', 'to' => '2027-05-01'];
+        foreach ([['cat' => 'holiday_de'], ['from' => ''], ['to' => '2027-02-30'], ['time' => '25:00'], ['time' => '10:00', 'timeEnd' => '09:00'], ['repeat' => 'day'], ['repeat' => 'week', 'to' => '2027-05-20'], ['id' => 'gibtsnicht']] as $x) {
+            try {
+                $module->RequestAction('SaveEntry', json_encode($x + $base));
+            } catch (Exception $e) {
+                $bad++;
+            }
+        }
+        $this->assertSame(8, $bad);
+        $module->RequestAction('SaveEntry', json_encode($base + ['time' => '22:00', 'timeEnd' => '23:30', 'repeat' => 'week']));
+        $e = json_decode(PKAL_GetEvents($this->id, '2027-05-08', '2027-05-08'), true);
+        $this->assertContains('22:00', array_column($e, 'time'));
+    }
+
+    public function testMigrationFromTileVacations(): void
+    {
+        IPS_ApplyChanges($this->id);
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        (new ReflectionMethod($module, 'WriteAttributeString'))->invoke($module, 'TileVacations', json_encode([['id' => '123456789012', 'name' => 'Alt', 'from' => '2027-07-01', 'to' => '2027-07-10']]));
+        IPS_ApplyChanges($this->id);
+        IPS_ApplyChanges($this->id);
+        $this->assertTrue(PKAL_IsVacation($this->id, '2027-07-05'));
+        $this->assertTrue(PKAL_DeleteEntry($this->id, 'e123456789012'));
+    }
+
+    public function testGoogle(): void
+    {
+        $dir = sys_get_temp_dir() . '/pkalg' . getmypid();
+        mkdir($dir);
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($key, $pem);
+        file_put_contents("$dir/pub", openssl_pkey_get_details($key)['key']);
+        $port = random_int(20000, 40000);
+        $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/fixtures/google.php'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, null, ['MOCK_FILE' => "$dir/db", 'MOCK_PUB' => "$dir/pub"]);
+        usleep(400000);
+        [$api, $auth] = [Google::$api, Google::$auth];
+        Google::$api = "http://127.0.0.1:$port/cal/";
+        Google::$auth = "http://127.0.0.1:$port/token";
+        $db = static fn (): array => json_decode(file_get_contents("$dir/db"), true);
+        $change = static function (callable $f) use ($db, $dir): void
+        {
+            $x = $db();
+            $f($x);
+            file_put_contents("$dir/db", json_encode($x));
+        };
+        $titles = fn (string $d): array => array_column(array_filter(json_decode(PKAL_GetEvents($this->id, $d, $d), true), static fn (array $e): bool => in_array($e['cat'], ['event', 'vacation'], true)), 'title');
+        try {
+            IPS_SetProperty($this->id, 'SchoolDE', false);
+            IPS_SetProperty($this->id, 'GoogleEnabled', true);
+            IPS_SetProperty($this->id, 'GoogleCalendar', 'test+x@example.com');
+            IPS_SetProperty($this->id, 'GoogleKey', base64_encode(json_encode(['type' => 'service_account', 'client_email' => 'symcon@test.iam.gserviceaccount.com', 'private_key' => $pem])));
+            IPS_ApplyChanges($this->id);
+            $this->expectOutputRegex('/Verbindung steht/');
+            $this->assertTrue(PKAL_TestGoogle($this->id));
+
+            // Anlegen
+            $a = PKAL_AddEvent($this->id, 'Zahnarzt', '2027-06-10', '2027-06-10', '10:00', '11:00');
+            $b = PKAL_AddVacation($this->id, 'Phuket', '2027-08-02', '2027-08-13');
+            PKAL_PushGoogle($this->id);
+            $e = $db()['events'];
+            $this->assertSame(['dateTime' => '2027-06-10T10:00:00', 'timeZone' => 'Europe/Berlin'], $e["pkal$a"]['start']);
+            $this->assertSame(['date' => '2027-08-14'], $e["pkal$b"]['end']);
+            $n = count($db()['log']);
+            PKAL_PushGoogle($this->id);
+            $this->assertCount($n, $db()['log'], 'Ohne Änderung keine Anfrage');
+
+            // Dieselben Termine aus dem iCal-Abo erscheinen nicht doppelt
+            $ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:pkal$a@google.com\r\nDTSTART:20270610T080000Z\r\nDTEND:20270610T090000Z\r\nSUMMARY:Zahnarzt\r\nEND:VEVENT\r\nEND:VCALENDAR";
+            IPS_SetProperty($this->id, 'Files', json_encode([['Active' => true, 'Name' => 'G', 'Category' => 'event', 'Color' => 1, 'Data' => base64_encode($ics)]]));
+            IPS_ApplyChanges($this->id);
+            $this->assertTrue(PKAL_Synchronize($this->id));
+            $this->assertSame(['Zahnarzt'], $titles('2027-06-10'));
+
+            // Änderung in Google kommt zurück
+            $change(static function (array &$x) use ($a): void
+            {
+                $x['events']["pkal$a"] = array_merge($x['events']["pkal$a"], ['summary' => 'Zahnarzt neu', 'updated' => 'x', 'start' => ['dateTime' => '2027-06-11T12:00:00Z'], 'end' => ['dateTime' => '2027-06-11T13:00:00Z']]);
+            });
+            PKAL_Synchronize($this->id);
+            $this->assertSame([], $titles('2027-06-10'));
+            $this->assertSame(['Zahnarzt neu'], $titles('2027-06-11'));
+            $this->assertStringContainsString('"time":"14:00"', PKAL_GetEvents($this->id, '2027-06-11', '2027-06-11'));
+
+            // Löschen in beide Richtungen
+            $change(static function (array &$x) use ($b): void
+            {
+                $x['events']["pkal$b"]['status'] = 'cancelled';
+            });
+            PKAL_Synchronize($this->id);
+            $this->assertFalse(PKAL_IsVacation($this->id, '2027-08-05'));
+            PKAL_DeleteEntry($this->id, $a);
+            PKAL_PushGoogle($this->id);
+            $this->assertSame('cancelled', $db()['events']["pkal$a"]['status']);
+            $this->assertSame([], $titles('2027-06-10'), 'Das veraltete iCal-Abo zeigt den gelöschten Termin nicht weiter an');
+
+            // Serie mit in Google verschobenem Termin
+            $module = IPS\InstanceManager::getInstanceInterface($this->id);
+            $module->RequestAction('SaveEntry', json_encode(['cat' => 'event', 'title' => 'Chor', 'from' => '2027-09-06', 'to' => '2027-09-06', 'time' => '18:00', 'timeEnd' => '19:00', 'repeat' => 'week', 'until' => '2027-09-20']));
+            $module->RequestAction('SaveEntry', json_encode(['cat' => 'event', 'title' => 'Geheim', 'from' => '2027-09-06', 'to' => '2027-09-06', 'google' => false]));
+            PKAL_PushGoogle($this->id);
+            $series = array_values(array_filter($db()['events'], static fn (array $e): bool => isset($e['recurrence'])));
+            $this->assertSame(['RRULE:FREQ=WEEKLY;UNTIL=20270920T215959Z'], $series[0]['recurrence']);
+            $this->assertNotContains('Geheim', array_column($db()['events'], 'summary'));
+            $one = static fn (string $d): array => ['summary' => 'Chor', 'start' => ['dateTime' => $d . 'T18:00:00+02:00'], 'end' => ['dateTime' => $d . 'T19:00:00+02:00']];
+            $change(static function (array &$x) use ($one): void
+            {
+                $x['instances'] = [$one('2027-09-06'), $one('2027-09-14')];
+            });
+            PKAL_Synchronize($this->id);
+            $this->assertSame([[], ['Chor'], []], [$titles('2027-09-13'), $titles('2027-09-14'), $titles('2027-09-20')]);
+
+            // Fehlendes Schreibrecht: Eintrag bleibt lokal erhalten und wird später übertragen
+            $change(static function (array &$x): void
+            {
+                $x['role'] = 'reader';
+            });
+            $c = PKAL_AddEvent($this->id, 'Später', '2027-10-05', '2027-10-05', '', '');
+            PKAL_PushGoogle($this->id);
+            $this->assertSame(206, IPS_GetInstance($this->id)['InstanceStatus']);
+            $this->assertSame(['Später'], $titles('2027-10-05'));
+            $change(static function (array &$x): void
+            {
+                $x['role'] = 'writer';
+            });
+            PKAL_Synchronize($this->id);
+            $this->assertArrayHasKey("pkal$c", $db()['events']);
+            $this->assertNotSame(206, IPS_GetInstance($this->id)['InstanceStatus']);
+        } finally {
+            [Google::$api, Google::$auth] = [$api, $auth];
+            proc_terminate($p);
+            array_map('unlink', glob("$dir/*"));
+            rmdir($dir);
+        }
+    }
+
+    private static function calendar(string ...$events): string
+    {
+        $r = "BEGIN:VCALENDAR\r\n";
+        foreach ($events as $i => $e) {
+            $r .= "BEGIN:VEVENT\r\nUID:t$i\r\n$e\r\nEND:VEVENT\r\n";
+        }
+        return $r . 'END:VCALENDAR';
+    }
+
+    private static function fileRow(string $name, string $category, string $ics, array $more = []): array
+    {
+        return $more + ['Active' => true, 'Name' => $name, 'Category' => $category, 'Color' => 1, 'Data' => base64_encode($ics)];
+    }
+
+    private function log(): string
+    {
+        return implode("\n", array_column(IPS\LogServer::getLogMessages((string) $this->id), 'Message'));
+    }
+
+    private function element(string $name): array
+    {
+        return array_column(json_decode(IPS_GetConfigurationForm($this->id), true)['elements'], null, 'name')[$name];
+    }
+
+    public function testPresenceNeedsPermissionPerCalendar(): void
+    {
+        $var = IPS_CreateVariable(0);
+        SetValue($var, true);
+        $ics = self::calendar('DTSTART;VALUE=DATE:' . date('Ymd') . "\r\nSUMMARY:Geheimreise");
+        $set = function (array $more) use ($ics): void
+        {
+            IPS_SetProperty($this->id, 'Files', json_encode([self::fileRow('Familie', 'vacation', $ics, $more)]));
+            IPS_ApplyChanges($this->id);
+            PKAL_Synchronize($this->id);
+        };
+        IPS_SetProperty($this->id, 'PresenceEnabled', true);
+        IPS_SetProperty($this->id, 'PresenceVariable', $var);
+        $set([]);
+        $this->assertTrue(PKAL_IsVacation($this->id, ''));
+        $this->assertTrue(GetValue($var), 'Ohne Freigabe schaltet ein Kalender nicht');
+        $set(['Presence' => false]);
+        $this->assertTrue(GetValue($var));
+        $set(['Presence' => true]);
+        $this->assertFalse(GetValue($var));
+        $this->assertStringContainsString('Anwesenheit bei Urlaubsbeginn, Kalender "Familie"', $this->log());
+        $set(['Presence' => false]);
+        $this->assertTrue(GetValue($var));
+        $this->assertStringContainsString('Anwesenheit bei Urlaubsende, Kalender "Familie"', $this->log());
+        $this->assertStringNotContainsString('Geheimreise', $this->log());
+        foreach (['presence', 'match'] as $internal) {
+            $this->assertStringNotContainsString('"' . $internal . '"', PKAL_GetEvents($this->id, '', '') . PKAL_GetDayInfo($this->id, ''));
+        }
+    }
+
+    public function testNewInstanceIsStrictAndWarns(): void
+    {
+        $id = IPS_CreateInstance(IPS_GetInstance($this->id)['ModuleInfo']['ModuleID']);
+        $this->assertFalse(IPS_GetProperty($id, 'TileEdit'));
+        IPS_ApplyChanges($id);
+        // Beim nächsten Start von Symcon darf eine neue Instanz nicht als alte behandelt werden
+        IPS\InstanceManager::migrateInstance($id);
+        $this->assertFalse(IPS_GetProperty($id, 'TileEdit'));
+
+        IPS_ApplyChanges($this->id);
+        $this->assertFalse($this->element('PresenceWarning')['visible']);
+        IPS_SetProperty($this->id, 'PresenceEnabled', true);
+        IPS_ApplyChanges($this->id);
+        $this->assertTrue($this->element('PresenceWarning')['visible']);
+    }
+
+    public function testMigrationKeepsBehaviour(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $old = ['configuration' => ['VacationDays' => 28.0,
+            'Calendars' => json_encode([['Name' => 'Alt', 'URL' => 'http://nas.local/a.ics', 'Active' => true], ['Name' => 'G', 'URL' => 'https://localhost:1/b.ics', 'Active' => true]]),
+            'Files' => json_encode([['Name' => 'F', 'Data' => 'x', 'Color' => 5]])], 'attributes' => ['Entries' => '[]']];
+        $new = json_decode($module->Migrate(json_encode($old)), true);
+        $c = json_decode($new['configuration']['Calendars'], true);
+        $this->assertSame([true, true, false], [$c[0]['Presence'], $c[0]['Insecure'], $c[0]['Busy']]);
+        $this->assertSame([true, false, false], [$c[1]['Presence'], $c[1]['Insecure'], $c[1]['Busy']]);
+        $this->assertSame('http://nas.local/a.ics', $c[0]['URL']);
+        $this->assertTrue(json_decode($new['configuration']['Files'], true)[0]['Presence']);
+        $this->assertTrue($new['configuration']['TileEdit']);
+        $this->assertSame('[]', $new['attributes']['Entries']);
+        $this->assertSame('', $module->Migrate(json_encode($new)), 'Nur einmal');
+        $old['configuration']['TileEdit'] = false;
+        $this->assertFalse(json_decode($module->Migrate(json_encode($old)), true)['configuration']['TileEdit']);
+        $this->assertSame('', $module->Migrate('kaputt'));
+
+        IPS_SetProperty($this->id, 'Calendars', $new['configuration']['Calendars']);
+        IPS_ApplyChanges($this->id);
+        $this->assertTrue($this->element('InsecureWarning')['visible']);
+        $this->assertStringEndsWith('Betroffen: Alt', $this->element('InsecureWarning')['caption']);
+    }
+
+    public function testOnlyHttps(): void
+    {
+        $dir = sys_get_temp_dir() . '/pkalh' . getmypid();
+        mkdir($dir);
+        file_put_contents("$dir/r.php", '<?php file_put_contents(__DIR__ . "/hits", $_SERVER["REQUEST_URI"] . "\n", FILE_APPEND); if ($_SERVER["REQUEST_URI"] === "/weiter") { header("Location: /ziel"); exit; } echo base64_decode("' . base64_encode(self::calendar("DTSTART:20270610T080000Z\r\nSUMMARY:Lokal")) . '");');
+        $port = random_int(20000, 40000);
+        $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", "$dir/r.php"], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        usleep(400000);
+        try {
+            IPS_SetProperty($this->id, 'SchoolDE', false);
+            $set = function (array $more) use ($port): bool
+            {
+                IPS_SetProperty($this->id, 'Calendars', json_encode([$more + ['Active' => true, 'Name' => 'NAS', 'URL' => "http://127.0.0.1:$port/geheim", 'Category' => 'event', 'Color' => 1]]));
+                IPS_ApplyChanges($this->id);
+                return PKAL_Synchronize($this->id);
+            };
+            $this->assertFalse($set([]));
+            $this->assertFileDoesNotExist("$dir/hits", 'Ohne Freigabe darf keine Anfrage hinausgehen');
+            $this->assertStringContainsString('unverschlüsselt', $this->log());
+            $this->assertStringNotContainsString('geheim', $this->log());
+            $this->assertTrue($set(['Insecure' => true]));
+            $this->assertStringContainsString('Lokal', PKAL_GetEvents($this->id, '2027-06-10', '2027-06-10'));
+
+            $module = IPS\InstanceManager::getInstanceInterface($this->id);
+            $request = new ReflectionMethod($module, 'Request');
+            $this->assertSame(200, $request->invoke($module, 'GET', "http://127.0.0.1:$port/weiter", [], null, 9999, true)[0]);
+            unlink("$dir/hits");
+            try {
+                $request->invoke($module, 'GET', "http://127.0.0.1:$port/weiter", [], null, 9999, false);
+                $this->fail('Umleitung auf http muss abgelehnt werden');
+            } catch (RuntimeException $e) {
+                $this->assertStringContainsString('umleitet', $e->getMessage());
+            }
+            $this->assertSame("/weiter\n", file_get_contents("$dir/hits"));
+        } finally {
+            proc_terminate($p);
+            array_map('unlink', glob("$dir/*"));
+            rmdir($dir);
+        }
+    }
+
+    public function testSharedBudgetForSeries(): void
+    {
+        IPS_SetProperty($this->id, 'SchoolDE', false);
+        $load = function (string $ics): bool
+        {
+            IPS_SetProperty($this->id, 'Files', json_encode([self::fileRow('Serien', 'event', $ics)]));
+            IPS_ApplyChanges($this->id);
+            return PKAL_Synchronize($this->id);
+        };
+        $year = (int) date('Y');
+        // Viele gewöhnliche Serien, die schon seit Jahren laufen
+        $normal = [];
+        for ($i = 0; $i < 60; $i++) {
+            $normal[] = 'DTSTART:' . ($year - 10) . "0104T080000Z\r\nDTEND:" . ($year - 10) . "0104T090000Z\r\nRRULE:FREQ=DAILY;COUNT=5000\r\nSUMMARY:Serie $i";
+        }
+        $this->assertTrue($load(self::calendar(...$normal)));
+        $this->assertGreaterThanOrEqual(5, count(json_decode(PKAL_GetEvents($this->id, "$year-06-10", "$year-06-10"), true)), "Termine der Serien sind da");
+
+        // Zu viel für eine Datei: ablehnen, melden, vorherige Termine derselben Adresse behalten
+        $heavy = self::calendar(...array_fill(0, 60, "DTSTART:19700101T080000Z\r\nRRULE:FREQ=DAILY;BYMONTH=1;BYMONTHDAY=31;COUNT=9999\r\nSUMMARY:x"));
+        $start = microtime(true);
+        $this->assertFalse($load($heavy));
+        $this->assertLessThan(5, microtime(true) - $start);
+        $this->assertStringContainsString('aufwendige Serientermine', $this->log());
+        $this->assertSame(201, IPS_GetInstance($this->id)['InstanceStatus']);
+    }
+
+    public function testRejectedCalendarKeepsLastEvents(): void
+    {
+        $dir = sys_get_temp_dir() . '/pkalb' . getmypid();
+        mkdir($dir);
+        $port = random_int(20000, 40000);
+        $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", '-t', $dir], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes);
+        usleep(400000);
+        try {
+            IPS_SetProperty($this->id, 'SchoolDE', false);
+            IPS_SetProperty($this->id, 'Calendars', json_encode([['Active' => true, 'Name' => 'K', 'URL' => "http://127.0.0.1:$port/k.ics", 'Category' => 'event', 'Color' => 1, 'Insecure' => true]]));
+            IPS_ApplyChanges($this->id);
+            file_put_contents("$dir/k.ics", self::calendar("DTSTART:20270610T080000Z\r\nSUMMARY:Bleibt"));
+            $this->assertTrue(PKAL_Synchronize($this->id));
+            file_put_contents("$dir/k.ics", self::calendar(...array_fill(0, 60, "DTSTART:19700101T080000Z\r\nRRULE:FREQ=DAILY;BYMONTH=1;BYMONTHDAY=31;COUNT=9999\r\nSUMMARY:x")));
+            $this->assertFalse(PKAL_Synchronize($this->id));
+            $this->assertStringContainsString('Bleibt', PKAL_GetEvents($this->id, '2027-06-10', '2027-06-10'));
+        } finally {
+            proc_terminate($p);
+            array_map('unlink', glob("$dir/*"));
+            rmdir($dir);
+        }
+    }
+
+    public function testBusyHidesTitleEverywhere(): void
+    {
+        $day = date('Ymd');
+        $row = static fn (string $cat): array => self::fileRow('Privat', $cat, self::calendar("DTSTART;TZID=Europe/Berlin:{$day}T100000\r\nDTEND;TZID=Europe/Berlin:{$day}T110000\r\nSUMMARY:Vertraulich\r\nLOCATION:Klinik\r\nDESCRIPTION:Befund"), ['Busy' => true]);
+        $heat = IPS_CreateVariable(0);
+        IPS_SetProperty($this->id, 'SchoolDE', false);
+        IPS_SetProperty($this->id, 'RulesEnabled', true);
+        IPS_SetProperty($this->id, 'Rules', json_encode([['Active' => true, 'Text' => 'vertraulich', 'Category' => 'any', 'Source' => 'Privat', 'Variable' => $heat, 'ValueOn' => 'an', 'ValueOff' => 'aus', 'Lead' => 1440, 'DayFrom' => '00:00', 'DayTo' => '24:00']]));
+        IPS_SetProperty($this->id, 'ReminderEnabled', true);
+        IPS_SetProperty($this->id, 'ReminderFrom', '00:00');
+        IPS_SetProperty($this->id, 'ReminderTo', '24:00');
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $payload = static fn (string $name, mixed $arg): string => json_encode((new ReflectionMethod($module, $name))->invoke($module, $arg), JSON_UNESCAPED_UNICODE);
+        foreach (['event', 'birthday', 'memorial', 'waste'] as $cat) {
+            $rows = [$row($cat)];
+            IPS_SetProperty($this->id, 'Files', json_encode($rows));
+            IPS_ApplyChanges($this->id);
+            PKAL_Synchronize($this->id);
+            $all = PKAL_GetEvents($this->id, '', '') . PKAL_GetDayInfo($this->id, '') . $module->GetVisualizationTile()
+                . $payload('MonthPayload', date('Y-m')) . $payload('YearPayload', (int) date('Y')) . $payload('PlanPayload', (int) date('Y')) . $this->log();
+            foreach (IPS_GetChildrenIDs($this->id) as $v) {
+                $all .= json_encode(GetValue($v), JSON_UNESCAPED_UNICODE);
+            }
+            foreach (['Vertraulich', 'Klinik', 'Befund'] as $secret) {
+                $this->assertStringNotContainsStringIgnoringCase($secret, $all, $cat);
+            }
+        }
+        IPS_SetProperty($this->id, 'Files', json_encode([$row('event')]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        $this->assertStringContainsString('10:00–11:00 Belegt', GetValue(IPS_GetObjectIDByIdent('EventsToday', $this->id)));
+        // Erinnerungen zeigen ebenfalls nur "Belegt"
+        foreach ((new ReflectionMethod($module, 'PendingReminders'))->invoke($module, strtotime('today 01:00')) as $r) {
+            $text = (new ReflectionMethod($module, 'ReminderText'))->invoke($module, $r['entry'], strtotime('today 01:00'));
+            $this->assertSame('Heute 10:00: Belegt', $text);
+        }
+        if (date('H') < 11) {
+            $this->assertTrue(GetValue($heat), 'Schaltregeln kennen den Titel weiterhin');
+        }
     }
 }

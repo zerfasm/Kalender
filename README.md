@@ -6,13 +6,16 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 
 - Gesetzliche Feiertage für Deutschland (alle Bundesländer) und Thailand, jedes Land per Haken aktivierbar
 - Schulferien des gewählten Bundeslandes, täglich online aktualisiert, mit mitgeliefertem Stand für den Ausfall
-- Eigener Urlaub, in der Konfiguration oder direkt in der Kachel eintragbar
-- Anwesenheitsvariable automatisch schalten, solange Urlaub ist
+- Eigener Urlaub, verreist oder zu Hause, mit Resturlaub und Vorschlägen für Brückentage
+- Termine, Urlaub, Müllabfuhr und freie Tage direkt in der Kachel anlegen, ändern und löschen, auf Wunsch auch im Google Kalender
+- Erinnerungen aufs Handy mit frei wählbarer Vorlaufzeit
+- Termine schalten Geräte, zum Beispiel die Heizung an Homeoffice-Tagen
+- Anwesenheitsvariable automatisch schalten, solange du verreist bist
 - Beliebig viele Google-Kalender und andere iCal-Adressen (iCloud, Outlook, Nextcloud mit öffentlichem Link)
 - Import beliebig vieler `.ics`-Dateien, einschließlich Serienterminen
 - Geburtstage und Todestage mit Alter bzw. Jahrestag
 - Jahreszeiten (astronomisch oder meteorologisch), Kalenderwoche, Tag im Jahr, Tage und Arbeitstage im Monat
-- Kachel für die Kachel-Visualisierung mit Tages-, Wochen-, Monats-, Jahres- und Listenansicht, passt sich an Größe, Farben und Smartphone an
+- Kachel für die Kachel-Visualisierung mit Tages-, Wochen-, Monats-, Jahres- und Listenansicht sowie Urlaubsplaner, passt sich an Größe, Farben und Smartphone an
 
 ## Installation über GitHub
 
@@ -25,6 +28,8 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 ## Aktualisieren
 
 Die geänderten Dateien ins Repository hochladen und das Modul in Module Control aktualisieren. Die Instanz nicht löschen, dann bleiben Einstellungen, Variablen und Einträge erhalten.
+
+Beim Update auf 1.5 behalten vorhandene Kalender ihr Verhalten: Sie dürfen weiter die Anwesenheit schalten, und `http://`-Adressen werden weiter abgerufen. Die Konfiguration weist aber darauf hin. Bitte die Freigaben einmal durchsehen.
 
 ## Umstieg von der Installation per Skript
 
@@ -42,8 +47,9 @@ Wer das Modul vorher mit `Installer.php` angelegt hat, muss es einmal umstellen,
 - **Monat:** Kalenderblatt mit Kalenderwochen
 - **Jahr:** alle zwölf Monate. Ein Tipp auf den Monatsnamen öffnet den Monat, ein Tipp auf den Tag die Tagesansicht
 - **Liste:** alle Einträge des Monats untereinander
+- **Planer:** Resturlaub, Brückentage und eingetragener Urlaub eines Jahres
 
-Die Startansicht steht ganz oben in der Konfiguration. Sehr kleine Kacheln zeigen nur den heutigen Tag.
+Startansicht und Markierung der Einträge (farbiger Strich, farbiger Text, helle Farbfläche, volle Farbfläche oder farbiger Rahmen) stehen ganz oben in der Konfiguration. Die Markierung gilt für Monat, Woche und Tag. Auf schmalen Geräten zeigt der Monat Punkte. Sehr kleine Kacheln zeigen nur den heutigen Tag.
 
 ## Google-Kalender verbinden
 
@@ -52,15 +58,62 @@ Die Startansicht steht ganz oben in der Konfiguration. Sehr kleine Kacheln zeige
 3. Die **Privatadresse im iCal-Format** kopieren.
 4. Im Modul unter „Google Kalender und andere Online-Kalender“ eine Zeile anlegen und die Adresse einfügen. Für jeden weiteren Kalender eine weitere Zeile.
 
-Die Verbindung liest nur. Termine werden weiterhin in Google angelegt und geändert. Wer die Adresse kennt, kann den Kalender lesen. Sie steht verdeckt in der Konfiguration und wird vom Modul nicht ins Log geschrieben. Im Notfall bei Google **Zurücksetzen** wählen. Google liefert Änderungen über diese Adresse teils mit Verzögerung aus.
+Diese Verbindung liest nur. Zum Schreiben dient der nächste Abschnitt. Wer die Adresse kennt, kann den Kalender lesen. Sie steht verdeckt in der Konfiguration und wird vom Modul nicht ins Log geschrieben. Im Notfall bei Google **Zurücksetzen** wählen. Google liefert Änderungen über diese Adresse teils mit Verzögerung aus.
 
-Unter **Inhalt** legst du fest, was ein Kalender enthält. Ein Kalender mit „Urlaub“ zählt wie eingetragener Urlaub, schaltet also auch die Anwesenheit. Termine unter 24 Stunden Dauer mit Uhrzeit zählen dabei als normale Termine.
+Je Kalender gibt es drei Freigaben, die bei neuen Kalendern ausgeschaltet sind:
 
-## Anwesenheit
+- **Darf Anwesenheit schalten:** Nur dann schaltet Urlaub aus diesem Kalender die Anwesenheit. Gibt es auch bei `.ics`-Dateien.
+- **Nur belegt anzeigen:** Kachel, Variablen, Erinnerungen und Skriptfunktionen zeigen statt Titel und Ort nur „Belegt“ und die Zeit. Gibt es auch bei `.ics`-Dateien. Schaltregeln und der Textfilter der Erinnerungen kennen den Titel weiterhin. Einträge, die in der Kachel selbst angelegt wurden, bleiben lesbar.
+- **Unverschlüsselt erlauben:** Abgerufen wird sonst nur über `https://`, auch bei Umleitungen. Die Ausnahme ist nur für Kalender im eigenen Heimnetz gedacht.
 
-Unter „Anwesenheit im Urlaub schalten“ den Haken setzen und die eigene Variable (Boolean) wählen. Während des Urlaubs wird sie auf `false` gesetzt, danach wieder auf `true`. Für eine Abwesenheitsvariable lässt sich der Wert auf `true` umstellen. Geschaltet wird nur beim Beginn und Ende (kurz nach Mitternacht) oder sofort, wenn heutiger Urlaub eingetragen wird. Hat die Variable eine Aktion, wird diese ausgelöst.
+Unter **Inhalt** legst du fest, was ein Kalender enthält. Ein Kalender mit „Urlaub“ zählt wie eingetragener Urlaub. Termine unter 24 Stunden Dauer mit Uhrzeit zählen dabei als normale Termine.
 
-Achtung: Urlaub zu Hause gilt genauso als „nicht anwesend“. Hängen Alarmanlage oder Heizung an der Variable, dann vorher prüfen.
+## Einträge in Google Kalender schreiben
+
+Einträge aus der Kachel können zusätzlich in einem Google-Kalender landen. Dafür braucht das Modul ein eigenes Google-Dienstkonto. Einmalige Einrichtung am Computer:
+
+1. [Google Cloud Console](https://console.cloud.google.com/) öffnen und ein neues Projekt anlegen.
+2. [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) für dieses Projekt aktivieren.
+3. [Dienstkonten](https://console.cloud.google.com/iam-admin/serviceaccounts) öffnen, **Dienstkonto erstellen**, einen Namen vergeben und auf **Fertig** klicken. Rollen sind nicht nötig.
+4. Das Dienstkonto anklicken, **Schlüssel**, **Schlüssel hinzufügen**, **Neuen Schlüssel erstellen**, **JSON**. Die Datei wird heruntergeladen.
+5. In Google Kalender die Einstellungen des gewünschten Kalenders öffnen und ihn für die E-Mail-Adresse des Dienstkontos freigeben, Berechtigung **Termine ändern**.
+6. Dort unter **Kalender integrieren** die **Kalender-ID** kopieren.
+7. Im Modul unter „Einträge in Google Kalender schreiben“ den Haken setzen, Schlüsseldatei und Kalender-ID eintragen, übernehmen und **Google-Schreibzugriff testen** anklicken.
+
+Ist derselbe Kalender auch über seine iCal-Adresse eingebunden, erscheinen die Einträge trotzdem nur einmal. Änderungen und Löschungen in Google übernimmt das Modul beim nächsten Abruf, allerdings nur für Einträge, die es selbst geschrieben hat. Ist Google nicht erreichbar, bleibt der Eintrag im Modul und wird später übertragen.
+
+## Erinnerungen
+
+Unter „Erinnerungen“ einschalten, eine Visualisierung als Ziel wählen und je Zeile festlegen, woran wie lange vorher erinnert wird (Minuten, Stunden oder Tage). Bei Tagen gilt die eingetragene Uhrzeit. Außerhalb des Sendezeitraums wird nichts verschickt. Mit dem Haken lässt sich alles abschalten.
+
+Nötig sind eine gültige Symcon-Subskription und ein Gerät, das in der Visualisierung angemeldet ist. **Testnachricht senden** prüft die Zustellung.
+
+## Müllabfuhr
+
+Die `.ics`-Datei des Entsorgers importieren und als Inhalt **Müllabfuhr** wählen, oder die Termine in der Kachel als Wiederholung anlegen. Eigene Variablen zeigen, was heute, morgen und als Nächstes abgeholt wird. Voreingestellt ist eine Erinnerung am Vorabend um 18 Uhr.
+
+## Termine schalten Geräte
+
+Eine Regel verbindet einen Text im Titel mit einer Variable, einem Wert zu Beginn und auf Wunsch einem Wert am Ende. Geschaltet wird nur beim Beginn und Ende, dazwischen bleibt eine Bedienung von Hand erhalten.
+
+Unter **Aus Kalender** steht, welcher Kalender schalten darf. Leer sind das nur Einträge, die im Modul angelegt wurden, `*` steht für alle Kalender.
+
+## Urlaub und Anwesenheit
+
+Unter „Anwesenheit im Urlaub schalten“ den Haken setzen und die eigene Variable (Boolean) wählen. Während eines Urlaubs mit dem Haken **Verreist** wird sie auf `false` gesetzt, danach wieder auf `true`. Urlaub zu Hause schaltet nicht. Einträge aus Versionen vor 1.4 gelten als verreist. Für eine Abwesenheitsvariable lässt sich der Wert auf `true` umstellen. Geschaltet wird nur beim Beginn und Ende (kurz nach Mitternacht) oder sofort, wenn heutiger Urlaub eingetragen wird. Hat die Variable eine Aktion, wird diese ausgelöst.
+
+Urlaub aus einem Online-Kalender oder einer `.ics`-Datei schaltet nur, wenn dort **Darf Anwesenheit schalten** gesetzt ist. Jedes Schalten steht mit dem Namen des Kalenders im Protokoll von Symcon, aber ohne den Titel des Termins. Die Variable „Verreist“ zeigt weiterhin jeden Urlaub an und ist deshalb nicht zum Schalten von Alarmanlage oder Heizung gedacht.
+
+Für den Resturlaub den Jahresanspruch eintragen. Übertrag oder Sonderurlaub kommt je Jahr als Korrektur dazu. Gezählt werden nur Tage, die sonst Arbeitstage wären.
+
+## Sicherheit
+
+- **Keine Zugangsdaten auf GitHub:** Die JSON-Schlüsseldatei und die privaten iCal-Adressen gehören nur in die Konfiguration der Instanz, niemals in dieses Repository. Ist ein Schlüssel doch öffentlich geworden, ihn sofort in der Google Cloud Console löschen und einen neuen anlegen.
+- **Speicherort:** Symcon speichert die Konfiguration samt Schlüssel und Adressen in seiner Einstellungsdatei und damit auch in Backups. Backups deshalb nicht weitergeben.
+- **Fremde Einladungen:** Google kann Einladungen von Unbekannten automatisch in den Kalender eintragen. Kalender, die Geräte oder die Anwesenheit schalten, sollten deshalb eigene Kalender ohne Einladungen sein. In Google Kalender lässt sich unter **Termineinstellungen** festlegen, dass nur Einladungen bekannter Absender erscheinen. Alarmanlage und Türschlösser nicht allein von einem Kalender abhängig machen.
+- **Kachel:** Das Bearbeiten in der Kachel ist bei neuen Instanzen ausgeschaltet und lässt sich unter „Urlaub“ einschalten. Danach kann jeder, der die Visualisierung bedienen darf, Einträge ändern und damit Regeln und Anwesenheit auslösen. Ist beides eingeschaltet, warnt die Konfiguration.
+- **Freigegebener Google-Kalender:** Wer den Kalender bearbeiten darf, in den das Modul schreibt, kann auch dessen Einträge im Modul verändern.
+- **Übertragene Daten:** Für die Schulferien wird nur das Bundesland abgefragt. Erinnerungen laufen mit Titel und Uhrzeit über den Push-Dienst von Symcon.
 
 ## Arbeitstage
 
@@ -83,7 +136,10 @@ PKAL_GetWorkdays($id, 2027, 1);                       // Anzahl
 PKAL_GetDayInfo($id, '');                             // JSON mit allen Angaben zum Tag
 PKAL_GetEvents($id, '2027-01-01', '2027-01-31');      // JSON-Liste
 PKAL_AddVacation($id, 'Urlaub', '2027-08-02', '2027-08-13'); // liefert Kennung
-PKAL_DeleteVacation($id, $kennung);                   // bool
+PKAL_AddEvent($id, 'Zahnarzt', '2027-03-10', '2027-03-10', '10:00', '11:00'); // leere Uhrzeiten = ganztägig
+PKAL_DeleteEntry($id, $kennung);                      // bool
+PKAL_GetVacationBalance($id, 2027);                   // JSON: total, taken, planned, left
+PKAL_GetBridgeDays($id, 2027);                        // JSON-Liste der Vorschläge
 PKAL_Synchronize($id);                                // Kalender sofort abrufen
 ```
 
@@ -92,7 +148,7 @@ PKAL_Synchronize($id);                                // Kalender sofort abrufen
 - **Thailand:** Die mondabhängigen Feiertage sind für 2024 bis 2027 hinterlegt. Für spätere Jahre werden sie berechnet und mit „(berechnet)“ gekennzeichnet, dann ist ein Tag Abweichung möglich. Zusätzliche Feiertage, die das Kabinett kurzfristig beschließt, sind nur enthalten, soweit hinterlegt. Der Termin der Pflugzeremonie 2027 stand bei Erstellung noch nicht fest und fehlt deshalb.
 - **Thailändische Schulferien** sind die Regeltermine staatlicher Schulen, private und internationale Schulen weichen ab.
 - **Schulferien Deutschland:** [OpenHolidays API](https://www.openholidaysapi.org), Daten unter der Open Database License (ODbL). Für die nordfriesischen Inseln und Berufsschulen in Mecklenburg-Vorpommern gelten teils andere Termine, die das Modul nicht zeigt.
-- Termine werden für das vergangene, das laufende und die zwei folgenden Jahre geladen, höchstens 10.000 je Kalender und 8 MB je Abruf.
+- Termine werden für das vergangene, das laufende und die zwei folgenden Jahre geladen, höchstens 10.000 je Kalender und 8 MB je Abruf. Enthält ein Kalender außergewöhnlich viele oder aufwendige Serientermine, wird er mit einer Meldung abgelehnt und der letzte gültige Stand bleibt erhalten.
 
 ## Tests
 

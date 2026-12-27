@@ -15,6 +15,12 @@ class ICS
 {
     public const MAX_EVENTS = 10000;
 
+    /** Gemeinsame Grenzen für die ganze Datei, damit ein einzelner Kalender Symcon nicht aufhält */
+    private const MAX_SECONDS = 10.0;
+    private const MAX_STEPS = 1000000;
+    private const MAX_RULE = 2000;
+    private const MAX_DATES = 5000;
+
     private const DAYS = ['MO' => 0, 'TU' => 1, 'WE' => 2, 'TH' => 3, 'FR' => 4, 'SA' => 5, 'SU' => 6];
 
     private const WINDOWS_ZONES = [
@@ -32,12 +38,22 @@ class ICS
     private \DateTimeZone $tz;
     private int $from;
     private int $to;
+    private float $deadline;
+    private int $steps = 0;
 
     private function __construct(int $from, int $to, \DateTimeZone $tz)
     {
         $this->from = $from;
         $this->to = $to;
         $this->tz = $tz;
+        $this->deadline = microtime(true) + self::MAX_SECONDS;
+    }
+
+    private function checkTime(): void
+    {
+        if ($this->steps > self::MAX_STEPS || microtime(true) > $this->deadline) {
+            throw new \RuntimeException('Zu viele oder zu aufwendige Serientermine. Der Kalender wurde nicht übernommen, die letzten gültigen Termine bleiben');
+        }
     }
 
     public static function isCalendar(string $data): bool
@@ -60,11 +76,14 @@ class ICS
         $singles = [];
         $exceptions = [];
         $pos = 0;
-        while (($start = stripos($data, 'BEGIN:VEVENT', $pos)) !== false) {
-            $end = stripos($data, 'END:VEVENT', $start);
-            if ($end === false) {
+        // Suchmuster statt stripos, das bei jedem Aufruf die ganze Datei umwandeln würde
+        while (preg_match('/BEGIN:VEVENT/i', $data, $m, PREG_OFFSET_CAPTURE, $pos)) {
+            $start = $m[0][1];
+            if (!preg_match('/END:VEVENT/i', $data, $m, PREG_OFFSET_CAPTURE, $start)) {
                 break;
             }
+            $end = $m[0][1];
+            $this->checkTime();
             $ev = $this->parseEvent(substr($data, $start + 12, $end - $start - 12));
             $pos = $end + 10;
             if ($ev === null) {
@@ -92,6 +111,8 @@ class ICS
             $skip = $ev['exdate'] + ($exceptions[$ev['uid']] ?? []);
             $seen = [];
             foreach ($this->occurrences($ev) as $occ) {
+                $this->steps++;
+                $this->checkTime();
                 $key = $this->key($occ, $ev['allDay']);
                 if (!isset($skip[$key]) && !isset($seen[$key])) {
                     $seen[$key] = true;
@@ -138,6 +159,10 @@ class ICS
         if ($ev['location'] !== '') {
             $item['l'] = $ev['location'];
         }
+        // Vom Modul selbst nach Google geschriebene Termine müssen wiedererkennbar sein
+        if (preg_match('/^pkal(e[0-9a-f]+)@google\.com$/', trim($ev['uid']), $own)) {
+            $item['u'] = $own[1];
+        }
         $out[] = $item;
     }
 
@@ -152,7 +177,7 @@ class ICS
         $recRaw = null;
         foreach (preg_split('/\r?\n/', $block) as $line) {
             // Doppelpunkte in Anführungszeichen gehören zu Parametern
-            if (!preg_match('/^([A-Za-z0-9-]+)((?:;[^:;="]+=(?:"[^"]*"|[^":;]*)(?:,(?:"[^"]*"|[^":;]*))*)*):(.*)$/s', $line, $m)) {
+            if (!preg_match('/^([A-Za-z0-9-]+)((?:;[^:;="]+=(?:"[^"]*"|[^",:;]*)(?:,(?:"[^"]*"|[^",:;]*))*)*):(.*)$/s', $line, $m)) {
                 continue;
             }
             $name = strtoupper($m[1]);
@@ -182,7 +207,7 @@ class ICS
                     $ev['cancelled'] = strtoupper(trim($value)) === 'CANCELLED';
                     break;
                 case 'RRULE':
-                    $ev['rrule'] = strtoupper(trim($value));
+                    $ev['rrule'] = strlen($value) > self::MAX_RULE ? '' : strtoupper(trim($value));
                     break;
                 case 'DTSTART':
                     $start = $this->date($value, $m[2]);
@@ -200,7 +225,7 @@ class ICS
                     $exRaw[] = [$value, $m[2]];
                     break;
                 case 'RDATE':
-                    foreach (explode(',', $value) as $v) {
+                    foreach (array_slice(explode(',', $value), 0, max(0, self::MAX_DATES - count($ev['rdate']))) as $v) {
                         $d = $this->date(explode('/', $v)[0], $m[2]);
                         if ($d !== null) {
                             $ev['rdate'][] = $d[0];
@@ -226,7 +251,7 @@ class ICS
                 }
             }
         }
-        if ($duration !== '' && preg_match('/^\+?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i', $duration, $d)) {
+        if ($duration !== '' && preg_match('/^\+?P(?:(\d{1,4})W)?(?:(\d{1,5})D)?(?:T(?:(\d{1,6})H)?(?:(\d{1,8})M)?(?:(\d{1,9})S)?)?$/i', $duration, $d)) {
             $days = 7 * (int) ($d[1] ?? 0) + (int) ($d[2] ?? 0);
             $ev['days'] = max(1, $days);
             $ev['wallEnd'] = new \DateInterval(sprintf('P%dDT%dH%dM%dS', $days, (int) ($d[3] ?? 0), (int) ($d[4] ?? 0), (int) ($d[5] ?? 0)));
@@ -309,7 +334,7 @@ class ICS
             return;
         }
 
-        $interval = max(1, (int) ($rule['INTERVAL'] ?? 1));
+        $interval = min(10000, max(1, (int) ($rule['INTERVAL'] ?? 1)));
         $count = isset($rule['COUNT']) ? (int) $rule['COUNT'] : PHP_INT_MAX;
         $limit = $this->to;
         if (isset($rule['UNTIL']) && ($u = $this->date($rule['UNTIL'], '')) !== null) {
@@ -321,10 +346,10 @@ class ICS
         $m0 = (int) $start->format('n');
         $d0 = (int) $start->format('j');
         $n0 = self::dayNumber($y0, $m0, $d0);
-        $ints = static fn (string $k): array => isset($rule[$k]) ? array_map('intval', explode(',', $rule[$k])) : [];
+        $ints = static fn (string $k): array => isset($rule[$k]) ? array_values(array_unique(array_map('intval', explode(',', $rule[$k])))) : [];
         $wkst = self::DAYS[$rule['WKST'] ?? 'MO'] ?? 0;
         $by = ['month' => $ints('BYMONTH'), 'mday' => $ints('BYMONTHDAY'), 'yday' => $ints('BYYEARDAY'), 'day' => []];
-        foreach (array_filter(explode(',', $rule['BYDAY'] ?? '')) as $v) {
+        foreach (array_unique(array_filter(explode(',', $rule['BYDAY'] ?? ''))) as $v) {
             if (preg_match('/^([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)$/', $v, $m)) {
                 $by['day'][] = [(int) $m[1], self::DAYS[$m[2]]];
             }
@@ -341,6 +366,9 @@ class ICS
         $time = [(int) $start->format('G'), (int) $start->format('i'), (int) $start->format('s')];
         $found = 0;
         for ($i = $first; $i < $first + 50000; $i++) {
+            if (++$this->steps % 100 === 0) {
+                $this->checkTime();
+            }
             $days = $this->period($freq, $i * $interval, $n0, $y0, $m0, $d0, $wkst, $by);
             if ($days === null) {
                 return;

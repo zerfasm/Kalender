@@ -1,6 +1,22 @@
 {
     "elements": [
         {
+            "type": "Label",
+            "name": "PresenceWarning",
+            "bold": true,
+            "color": 12582912,
+            "visible": false,
+            "caption": "Achtung: Das Bearbeiten in der Kachel und das Schalten der Anwesenheit sind beide eingeschaltet. Jeder, der die Kachel bedienen darf, kann damit deine Anwesenheit umschalten. Hängen Alarmanlage oder Heizung daran, schalte eines von beiden ab."
+        },
+        {
+            "type": "Label",
+            "name": "InsecureWarning",
+            "bold": true,
+            "color": 12582912,
+            "visible": false,
+            "caption": "Achtung: Mindestens ein Kalender wird unverschlüsselt abgerufen. Adresse und Termine können unterwegs mitgelesen werden. Stelle die Adresse auf https:// um. Nur im eigenen Heimnetz ist die Ausnahme vertretbar."
+        },
+        {
             "type": "Select",
             "name": "DefaultView",
             "caption": "Startansicht der Kachel",
@@ -24,6 +40,37 @@
                 {
                     "caption": "Liste",
                     "value": "list"
+                },
+                {
+                    "caption": "Planer",
+                    "value": "plan"
+                }
+            ]
+        },
+        {
+            "type": "Select",
+            "name": "MarkStyle",
+            "caption": "Markierung der Einträge",
+            "options": [
+                {
+                    "caption": "Farbiger Strich",
+                    "value": "bar"
+                },
+                {
+                    "caption": "Text farbig",
+                    "value": "text"
+                },
+                {
+                    "caption": "Helle Farbfläche",
+                    "value": "soft"
+                },
+                {
+                    "caption": "Volle Farbfläche",
+                    "value": "solid"
+                },
+                {
+                    "caption": "Farbiger Rahmen",
+                    "value": "frame"
                 }
             ]
         },
@@ -260,13 +307,65 @@
                                 "type": "ValidationTextBox",
                                 "validate": "^\\d{1,2}\\.\\d{1,2}\\.\\d{4}$"
                             }
+                        },
+                        {
+                            "name": "Away",
+                            "caption": "Verreist",
+                            "width": "90px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
                         }
                     ]
                 },
                 {
                     "type": "CheckBox",
                     "name": "TileEdit",
-                    "caption": "Urlaub darf auch direkt in der Kalender-Kachel eingetragen und gelöscht werden"
+                    "caption": "Termine, Urlaub, Müllabfuhr und freie Tage dürfen direkt in der Kachel eingetragen, geändert und gelöscht werden",
+                    "onChange": "IPS_RequestAction($id, 'PresenceWarning', $PresenceEnabled && $TileEdit);"
+                },
+                {
+                    "type": "NumberSpinner",
+                    "name": "VacationDays",
+                    "caption": "Urlaubsanspruch pro Jahr (0 = kein Urlaubskonto)",
+                    "suffix": "Tage",
+                    "digits": 1,
+                    "minimum": 0,
+                    "maximum": 366
+                },
+                {
+                    "type": "List",
+                    "name": "VacationAdjust",
+                    "caption": "Übertrag oder Abweichung für einzelne Jahre",
+                    "rowCount": 3,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Year",
+                            "caption": "Jahr",
+                            "width": "120px",
+                            "add": 2027,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "minimum": 2000,
+                                "maximum": 2199
+                            }
+                        },
+                        {
+                            "name": "Days",
+                            "caption": "Tage mehr oder weniger",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "digits": 1,
+                                "minimum": -366,
+                                "maximum": 366
+                            }
+                        }
+                    ]
                 }
             ]
         },
@@ -282,7 +381,8 @@
                 {
                     "type": "CheckBox",
                     "name": "PresenceEnabled",
-                    "caption": "Variable bei Urlaub automatisch schalten"
+                    "caption": "Variable bei Urlaub automatisch schalten (nur wenn verreist)",
+                    "onChange": "IPS_RequestAction($id, 'PresenceWarning', $PresenceEnabled && $TileEdit);"
                 },
                 {
                     "type": "SelectVariable",
@@ -311,6 +411,443 @@
                     "type": "CheckBox",
                     "name": "PresenceReset",
                     "caption": "Nach dem Urlaub wieder auf den Gegenwert setzen"
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Erinnerungen",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "CheckBox",
+                    "name": "ReminderEnabled",
+                    "caption": "Erinnerungen senden"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Ziele sind Visualisierungen, an denen dein Handy in der Symcon-App angemeldet ist. Nötig sind eine gültige Symcon-Subskription und die Freigabe von Benachrichtigungen."
+                },
+                {
+                    "type": "List",
+                    "name": "ReminderTargets",
+                    "caption": "Senden an",
+                    "rowCount": 3,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Active",
+                            "caption": "Aktiv",
+                            "width": "70px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Instance",
+                            "caption": "Visualisierung",
+                            "width": "auto",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectInstance",
+                                "validModules": [
+                                    "{B5B875BB-9B76-45FD-4E67-2607E45B3AC4}",
+                                    "{3565B1F2-8F7B-4311-A4B6-1BF1D868F39E}"
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Sound",
+                            "caption": "Klang",
+                            "width": "160px",
+                            "add": "",
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Standard",
+                                        "value": ""
+                                    },
+                                    {
+                                        "caption": "alarm",
+                                        "value": "alarm"
+                                    },
+                                    {
+                                        "caption": "bell",
+                                        "value": "bell"
+                                    },
+                                    {
+                                        "caption": "boom",
+                                        "value": "boom"
+                                    },
+                                    {
+                                        "caption": "buzzer",
+                                        "value": "buzzer"
+                                    },
+                                    {
+                                        "caption": "connected",
+                                        "value": "connected"
+                                    },
+                                    {
+                                        "caption": "dark",
+                                        "value": "dark"
+                                    },
+                                    {
+                                        "caption": "digital",
+                                        "value": "digital"
+                                    },
+                                    {
+                                        "caption": "drums",
+                                        "value": "drums"
+                                    },
+                                    {
+                                        "caption": "duck",
+                                        "value": "duck"
+                                    },
+                                    {
+                                        "caption": "full",
+                                        "value": "full"
+                                    },
+                                    {
+                                        "caption": "happy",
+                                        "value": "happy"
+                                    },
+                                    {
+                                        "caption": "horn",
+                                        "value": "horn"
+                                    },
+                                    {
+                                        "caption": "inception",
+                                        "value": "inception"
+                                    },
+                                    {
+                                        "caption": "kazoo",
+                                        "value": "kazoo"
+                                    },
+                                    {
+                                        "caption": "roll",
+                                        "value": "roll"
+                                    },
+                                    {
+                                        "caption": "siren",
+                                        "value": "siren"
+                                    },
+                                    {
+                                        "caption": "space",
+                                        "value": "space"
+                                    },
+                                    {
+                                        "caption": "trickling",
+                                        "value": "trickling"
+                                    },
+                                    {
+                                        "caption": "turn",
+                                        "value": "turn"
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "Label",
+                    "caption": "Beliebig viele Erinnerungen, auch mehrere je Kategorie. Bei Minuten und Stunden zählt der Beginn des Termins, bei Tagen gilt die Uhrzeit in der letzten Spalte. 0 Tage bedeutet am selben Tag."
+                },
+                {
+                    "type": "List",
+                    "name": "Reminders",
+                    "caption": "Wann erinnern?",
+                    "rowCount": 6,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Active",
+                            "caption": "Aktiv",
+                            "width": "70px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Category",
+                            "caption": "Für",
+                            "width": "210px",
+                            "add": "event",
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Termine",
+                                        "value": "event"
+                                    },
+                                    {
+                                        "caption": "Geburtstage",
+                                        "value": "birthday"
+                                    },
+                                    {
+                                        "caption": "Müllabfuhr",
+                                        "value": "waste"
+                                    },
+                                    {
+                                        "caption": "Urlaub",
+                                        "value": "vacation"
+                                    },
+                                    {
+                                        "caption": "Todestage",
+                                        "value": "memorial"
+                                    },
+                                    {
+                                        "caption": "Feiertage und freie Tage",
+                                        "value": "holiday"
+                                    },
+                                    {
+                                        "caption": "Schulferien",
+                                        "value": "school"
+                                    },
+                                    {
+                                        "caption": "Alle",
+                                        "value": "any"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Text",
+                            "caption": "Nur wenn Titel enthält",
+                            "width": "auto",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Amount",
+                            "caption": "Vorher",
+                            "width": "100px",
+                            "add": 1,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "minimum": 0,
+                                "maximum": 9999
+                            }
+                        },
+                        {
+                            "name": "Unit",
+                            "caption": "Einheit",
+                            "width": "120px",
+                            "add": "days",
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Minuten",
+                                        "value": "minutes"
+                                    },
+                                    {
+                                        "caption": "Stunden",
+                                        "value": "hours"
+                                    },
+                                    {
+                                        "caption": "Tage",
+                                        "value": "days"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Time",
+                            "caption": "Uhrzeit (bei Tagen)",
+                            "width": "150px",
+                            "add": "18:00",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^([01]?\\d|2[0-4]):[0-5]\\d$"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "Label",
+                    "caption": "Nur in diesem Zeitraum senden. Fällt eine Erinnerung in die Ruhezeit, kommt sie danach, oder bei frühen Terminen schon am Abend vorher. 00:00 bis 24:00 schaltet die Ruhezeit ab."
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "ReminderFrom",
+                            "caption": "Von",
+                            "validate": "^([01]?\\d|2[0-4]):[0-5]\\d$"
+                        },
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "ReminderTo",
+                            "caption": "Bis",
+                            "validate": "^([01]?\\d|2[0-4]):[0-5]\\d$"
+                        }
+                    ]
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Termine schalten Geräte",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "CheckBox",
+                    "name": "RulesEnabled",
+                    "caption": "Regeln ausführen"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Beispiel: Titel enthält \"Homeoffice\", Variable Heizung Büro, Wert zu Beginn 21, Wert am Ende 18. Bei Schaltern: an oder aus. Bleibt der Wert am Ende leer, wird nicht zurückgeschaltet."
+                },
+                {
+                    "type": "Label",
+                    "caption": "Unter \"Aus Kalender\" steht der Name des Kalenders oder der .ics-Datei. Leer gelassen schalten nur Einträge, die in diesem Modul angelegt sind. Ein * lässt alle Kalender zu. Vorsicht damit: Auch fremde Einladungen, die in einem Google-Kalender landen, können dann Geräte schalten."
+                },
+                {
+                    "type": "List",
+                    "name": "Rules",
+                    "caption": "Regeln",
+                    "rowCount": 6,
+                    "add": true,
+                    "delete": true,
+                    "columns": [
+                        {
+                            "name": "Active",
+                            "caption": "Aktiv",
+                            "width": "70px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Text",
+                            "caption": "Titel enthält",
+                            "width": "auto",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Category",
+                            "caption": "Art",
+                            "width": "170px",
+                            "add": "any",
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Termine",
+                                        "value": "event"
+                                    },
+                                    {
+                                        "caption": "Geburtstage",
+                                        "value": "birthday"
+                                    },
+                                    {
+                                        "caption": "Müllabfuhr",
+                                        "value": "waste"
+                                    },
+                                    {
+                                        "caption": "Urlaub",
+                                        "value": "vacation"
+                                    },
+                                    {
+                                        "caption": "Todestage",
+                                        "value": "memorial"
+                                    },
+                                    {
+                                        "caption": "Feiertage und freie Tage",
+                                        "value": "holiday"
+                                    },
+                                    {
+                                        "caption": "Schulferien",
+                                        "value": "school"
+                                    },
+                                    {
+                                        "caption": "Alle",
+                                        "value": "any"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Source",
+                            "caption": "Aus Kalender",
+                            "width": "150px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Variable",
+                            "caption": "Variable",
+                            "width": "200px",
+                            "add": 0,
+                            "edit": {
+                                "type": "SelectVariable"
+                            }
+                        },
+                        {
+                            "name": "ValueOn",
+                            "caption": "Wert zu Beginn",
+                            "width": "120px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "ValueOff",
+                            "caption": "Wert am Ende",
+                            "width": "120px",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Lead",
+                            "caption": "Minuten vorher",
+                            "width": "120px",
+                            "add": 0,
+                            "edit": {
+                                "type": "NumberSpinner",
+                                "minimum": 0,
+                                "maximum": 10080
+                            }
+                        },
+                        {
+                            "name": "DayFrom",
+                            "caption": "Ganztägig ab",
+                            "width": "110px",
+                            "add": "00:00",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^([01]?\\d|2[0-4]):[0-5]\\d$"
+                            }
+                        },
+                        {
+                            "name": "DayTo",
+                            "caption": "Ganztägig bis",
+                            "width": "110px",
+                            "add": "24:00",
+                            "edit": {
+                                "type": "ValidationTextBox",
+                                "validate": "^([01]?\\d|2[0-4]):[0-5]\\d$"
+                            }
+                        }
+                    ]
                 }
             ]
         },
@@ -385,12 +922,16 @@
         },
         {
             "type": "ExpansionPanel",
-            "caption": "Google Kalender und andere Online-Kalender",
+            "caption": "Google Kalender und andere Online-Kalender lesen",
             "expanded": false,
             "items": [
                 {
                     "type": "Label",
                     "caption": "Beliebig viele Kalender möglich, je Kalender eine Zeile. Google: Einstellungen > Kalender wählen > Kalender integrieren > \"Privatadresse im iCal-Format\" kopieren. Die Adresse ist geheim, bitte nicht weitergeben."
+                },
+                {
+                    "type": "Label",
+                    "caption": "\"Darf Anwesenheit schalten\" wirkt nur bei Kalendern mit Urlaub. \"Nur belegt anzeigen\" ersetzt Titel und Ort überall durch \"Belegt\". \"Unverschlüsselt erlauben\" ist nur für Kalender im eigenen Heimnetz gedacht."
                 },
                 {
                     "type": "List",
@@ -440,8 +981,16 @@
                                         "value": "event"
                                     },
                                     {
-                                        "caption": "Urlaub",
+                                        "caption": "Müllabfuhr",
+                                        "value": "waste"
+                                    },
+                                    {
+                                        "caption": "Urlaub (verreist)",
                                         "value": "vacation"
+                                    },
+                                    {
+                                        "caption": "Urlaub (zu Hause)",
+                                        "value": "vacation_home"
                                     },
                                     {
                                         "caption": "Geburtstage",
@@ -470,6 +1019,33 @@
                             "edit": {
                                 "type": "SelectColor"
                             }
+                        },
+                        {
+                            "name": "Presence",
+                            "caption": "Darf Anwesenheit schalten",
+                            "width": "200px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Busy",
+                            "caption": "Nur belegt anzeigen",
+                            "width": "160px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Insecure",
+                            "caption": "Unverschlüsselt erlauben",
+                            "width": "190px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
                         }
                     ]
                 },
@@ -480,6 +1056,38 @@
                     "suffix": "Minuten",
                     "minimum": 5,
                     "maximum": 1440
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Einträge in Google Kalender schreiben",
+            "expanded": false,
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Was du in der Kachel einträgst, landet damit auch in Google. Änderungen und Löschungen werden in beide Richtungen übernommen. Die einmalige Einrichtung steht Schritt für Schritt in der README."
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "GoogleEnabled",
+                    "caption": "Einträge aus der Kachel auch in Google speichern"
+                },
+                {
+                    "type": "SelectFile",
+                    "name": "GoogleKey",
+                    "caption": "Schlüsseldatei des Google-Dienstkontos (.json)",
+                    "extensions": ".json"
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "GoogleCalendar",
+                    "caption": "Kalender-ID (beim Hauptkalender deine Google-Adresse)",
+                    "width": "500px"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Der Kalender muss für die Adresse des Dienstkontos mit dem Recht \"Termine ändern\" freigegeben sein. Die Schlüsseldatei ist geheim. Lade sie nie zu GitHub hoch."
                 }
             ]
         },
@@ -537,8 +1145,16 @@
                                         "value": "event"
                                     },
                                     {
-                                        "caption": "Urlaub",
+                                        "caption": "Müllabfuhr",
+                                        "value": "waste"
+                                    },
+                                    {
+                                        "caption": "Urlaub (verreist)",
                                         "value": "vacation"
+                                    },
+                                    {
+                                        "caption": "Urlaub (zu Hause)",
+                                        "value": "vacation_home"
                                     },
                                     {
                                         "caption": "Geburtstage",
@@ -567,6 +1183,24 @@
                             "edit": {
                                 "type": "SelectColor"
                             }
+                        },
+                        {
+                            "name": "Presence",
+                            "caption": "Darf Anwesenheit schalten",
+                            "width": "200px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Busy",
+                            "caption": "Nur belegt anzeigen",
+                            "width": "160px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
                         }
                     ]
                 }
@@ -578,6 +1212,16 @@
             "type": "Button",
             "caption": "Kalender jetzt abrufen",
             "onClick": "PKAL_Synchronize($id);"
+        },
+        {
+            "type": "Button",
+            "caption": "Testnachricht senden",
+            "onClick": "PKAL_SendTestReminder($id);"
+        },
+        {
+            "type": "Button",
+            "caption": "Google-Schreibzugriff testen",
+            "onClick": "PKAL_TestGoogle($id);"
         },
         {
             "type": "List",
@@ -631,6 +1275,21 @@
             "code": 203,
             "icon": "error",
             "caption": "Die Anwesenheitsvariable fehlt oder ist nicht vom Typ Boolean"
+        },
+        {
+            "code": 204,
+            "icon": "error",
+            "caption": "Eine Erinnerung oder Schaltregel ist unvollständig (Uhrzeit als HH:MM, Variable und passender Wert nötig)"
+        },
+        {
+            "code": 205,
+            "icon": "error",
+            "caption": "Die letzte Erinnerung konnte nicht gesendet werden. Subskription und angemeldete Geräte prüfen, dann Testnachricht senden"
+        },
+        {
+            "code": 206,
+            "icon": "error",
+            "caption": "Schreiben nach Google fehlgeschlagen (siehe Status der Quellen)"
         }
     ]
 }
