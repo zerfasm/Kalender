@@ -892,7 +892,7 @@
         },
         {
             "type": "ExpansionPanel",
-            "caption": "Google Kalender und andere Online-Kalender lesen",
+            "caption": "Google Kalender und andere Online-Kalender",
             "expanded": false,
             "items": [
                 {
@@ -1018,17 +1018,12 @@
         },
         {
             "type": "ExpansionPanel",
-            "caption": "Einträge in Google Kalender schreiben",
+            "caption": "Google-Termine in der Kachel ändern",
             "expanded": false,
             "items": [
                 {
                     "type": "Label",
-                    "caption": "Was du in der Kachel einträgst, landet damit auch in Google. Änderungen und Löschungen werden in beide Richtungen übernommen. Die einmalige Einrichtung steht Schritt für Schritt in der README."
-                },
-                {
-                    "type": "CheckBox",
-                    "name": "GoogleEnabled",
-                    "caption": "Einträge aus der Kachel auch in Google speichern"
+                    "caption": "Google verlangt zum Ändern eine eigene Anmeldung. Dafür ist hier nur die Schlüsseldatei nötig, alles Weitere erkennt das Modul an den iCal-Adressen oben. Die Schritte bei Google stehen in der README."
                 },
                 {
                     "type": "SelectFile",
@@ -1037,14 +1032,14 @@
                     "extensions": ".json"
                 },
                 {
-                    "type": "ValidationTextBox",
-                    "name": "GoogleCalendar",
-                    "caption": "Kalender-ID (beim Hauptkalender deine Google-Adresse)",
-                    "width": "500px"
+                    "type": "Label",
+                    "name": "GoogleAccount",
+                    "bold": true,
+                    "caption": ""
                 },
                 {
                     "type": "Label",
-                    "caption": "Der Kalender muss für die Adresse des Dienstkontos mit dem Recht \"Termine ändern\" freigegeben sein. Die Schlüsseldatei ist geheim. Lade sie nie zu GitHub hoch."
+                    "caption": "Die Schlüsseldatei ist geheim. Lade sie nie zu GitHub hoch. Zum Ändern muss außerdem unter \"Urlaub\" das Eintragen in der Kachel erlaubt sein."
                 }
             ]
         },
@@ -1164,7 +1159,7 @@
         },
         {
             "type": "Button",
-            "caption": "Google-Schreibzugriff testen",
+            "caption": "Google-Zugriff testen",
             "onClick": "PKAL_TestGoogle($id);"
         },
         {
@@ -1224,11 +1219,6 @@
             "code": 205,
             "icon": "error",
             "caption": "Die letzte Erinnerung konnte nicht gesendet werden. Subskription und angemeldete Geräte prüfen, dann Testnachricht senden"
-        },
-        {
-            "code": 206,
-            "icon": "error",
-            "caption": "Schreiben nach Google fehlgeschlagen (siehe Status der Quellen)"
         }
     ]
 }

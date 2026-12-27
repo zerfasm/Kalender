@@ -7,7 +7,9 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 - Gesetzliche Feiertage für Deutschland (alle Bundesländer) und Thailand, jedes Land per Haken aktivierbar
 - Schulferien des gewählten Bundeslandes, täglich online aktualisiert, mit mitgeliefertem Stand für den Ausfall
 - Eigener Urlaub, auf Wunsch mit eigenem Verreist-Zeitraum, mit Resturlaub und Vorschlägen für Brückentage
-- Termine, Urlaub, Müllabfuhr und freie Tage direkt in der Kachel anlegen, ändern und löschen, auf Wunsch auch im Google Kalender
+- Termine, Urlaub, Müllabfuhr und freie Tage direkt in der Kachel anlegen, ändern und löschen
+- Vorhandene Google-Termine in der Kachel ändern und löschen, auch einzelne Termine einer Serie, in mehreren Kalendern
+- Fenster mit allen Angaben beim Antippen eines Eintrags
 - Erinnerungen aufs Handy mit frei wählbarer Vorlaufzeit
 - Termine schalten Geräte, zum Beispiel die Heizung an Homeoffice-Tagen
 - Variable „Verreist heute“ zur Abfrage in anderen Modulen und Skripten
@@ -30,6 +32,8 @@ Kalendermodul für IP-Symcon ab Version 8.1, entwickelt für 9.1. Voreingestellt
 Die geänderten Dateien ins Repository hochladen und das Modul in Module Control aktualisieren. Die Instanz nicht löschen, dann bleiben Einstellungen, Variablen und Einträge erhalten.
 
 Beim Update von einer Version vor 1.5 werden vorhandene `http://`-Adressen weiter abgerufen. Die Konfiguration weist aber darauf hin.
+
+Seit Version 1.9 lassen sich Google-Termine wieder in der Kachel ändern. Ohne Schlüsseldatei werden Google-Kalender wie bisher nur gelesen.
 
 Seit Version 1.7 ändern verknüpfte Kalender und `.ics`-Dateien „Verreist heute“ nicht mehr. Ihr Urlaub zählt weiterhin als Urlaub.
 
@@ -62,7 +66,7 @@ Startansicht und Markierung der Einträge (farbiger Strich, farbiger Text, helle
 3. Die **Privatadresse im iCal-Format** kopieren.
 4. Im Modul unter „Google Kalender und andere Online-Kalender“ eine Zeile anlegen und die Adresse einfügen. Für jeden weiteren Kalender eine weitere Zeile.
 
-Diese Verbindung liest nur. Zum Schreiben dient der nächste Abschnitt. Wer die Adresse kennt, kann den Kalender lesen. Sie steht verdeckt in der Konfiguration und wird vom Modul nicht ins Log geschrieben. Im Notfall bei Google **Zurücksetzen** wählen. Google liefert Änderungen über diese Adresse teils mit Verzögerung aus.
+Diese Verbindung liest nur. Zum Ändern dient der nächste Abschnitt. Wer die Adresse kennt, kann den Kalender lesen. Sie steht verdeckt in der Konfiguration und wird vom Modul nicht ins Log geschrieben. Im Notfall bei Google **Zurücksetzen** wählen. Google liefert Änderungen über diese Adresse teils mit Verzögerung aus.
 
 Je Kalender gibt es zwei Einstellungen, die bei neuen Kalendern ausgeschaltet sind:
 
@@ -71,19 +75,28 @@ Je Kalender gibt es zwei Einstellungen, die bei neuen Kalendern ausgeschaltet si
 
 Unter **Inhalt** legst du fest, was ein Kalender enthält. Ein Kalender mit „Urlaub“ zählt wie eingetragener Urlaub. Termine unter 24 Stunden Dauer mit Uhrzeit zählen dabei als normale Termine.
 
-## Einträge in Google Kalender schreiben
+## Google-Termine in der Kachel ändern
 
-Einträge aus der Kachel können zusätzlich in einem Google-Kalender landen. Dafür braucht das Modul ein eigenes Google-Dienstkonto. Einmalige Einrichtung am Computer:
+Google verlangt dafür eine eigene Anmeldung für das Modul, ein sogenanntes Dienstkonto. Einmalige Einrichtung am Computer:
 
-1. [Google Cloud Console](https://console.cloud.google.com/) öffnen und ein neues Projekt anlegen.
-2. [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) für dieses Projekt aktivieren.
-3. [Dienstkonten](https://console.cloud.google.com/iam-admin/serviceaccounts) öffnen, **Dienstkonto erstellen**, einen Namen vergeben und auf **Fertig** klicken. Rollen sind nicht nötig.
-4. Das Dienstkonto anklicken, **Schlüssel**, **Schlüssel hinzufügen**, **Neuen Schlüssel erstellen**, **JSON**. Die Datei wird heruntergeladen.
-5. In Google Kalender die Einstellungen des gewünschten Kalenders öffnen und ihn für die E-Mail-Adresse des Dienstkontos freigeben, Berechtigung **Termine ändern**.
-6. Dort unter **Kalender integrieren** die **Kalender-ID** kopieren.
-7. Im Modul unter „Einträge in Google Kalender schreiben“ den Haken setzen, Schlüsseldatei und Kalender-ID eintragen, übernehmen und **Google-Schreibzugriff testen** anklicken.
+1. Den Kalender wie oben mit seiner iCal-Adresse eintragen, falls noch nicht geschehen.
+2. In der [Google Cloud Console](https://console.cloud.google.com/) ein neues Projekt anlegen.
+3. Die [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) für dieses Projekt aktivieren.
+4. [Dienstkonten](https://console.cloud.google.com/iam-admin/serviceaccounts) öffnen, **Dienstkonto erstellen**, einen Namen vergeben und auf **Fertig** klicken. Rollen sind nicht nötig.
+5. Das Dienstkonto anklicken, **Schlüssel**, **Schlüssel hinzufügen**, **Neuen Schlüssel erstellen**, **JSON**. Die Datei wird heruntergeladen.
+6. Im Modul unter „Google-Termine in der Kachel ändern“ die Datei auswählen und übernehmen. Nach erneutem Öffnen der Konfiguration steht dort eine E-Mail-Adresse.
+7. In Google Kalender jeden Kalender, den du ändern möchtest, für diese Adresse freigeben, Berechtigung **Termine ändern**.
+8. Im Modul unter „Urlaub“ das Bearbeiten in der Kachel erlauben, übernehmen, **Google-Zugriff testen** und danach **Kalender jetzt abrufen** anklicken.
 
-Ist derselbe Kalender auch über seine iCal-Adresse eingebunden, erscheinen die Einträge trotzdem nur einmal. Änderungen und Löschungen in Google übernimmt das Modul beim nächsten Abruf, allerdings nur für Einträge, die es selbst geschrieben hat. Ist Google nicht erreichbar, bleibt der Eintrag im Modul und wird später übertragen.
+Danach öffnet ein Tipp auf einen Termin das Fenster mit **Bearbeiten** und **Löschen**. Bei Serien wählst du, ob nur dieser Termin oder die ganze Serie gemeint ist. Neue Termine landen in dem Kalender, den du im Formular auswählst.
+
+Grenzen:
+
+- Bei einer ganzen Serie lassen sich Titel, Ort, Uhrzeit und Dauer ändern, nicht der Wochentag. Das wirkt auch auf vergangene Termine der Serie.
+- Termine mit Gästen, Einladungen anderer Personen und besondere Google-Termine zeigt das Modul nur an.
+- Kalender mit „Nur belegt anzeigen“ lassen sich nicht bearbeiten.
+- Wurde ein Termin inzwischen in Google geändert, speichert das Modul nicht, sondern weist darauf hin.
+- Nicht freigegebene Kalender werden weiter über ihre iCal-Adresse gelesen.
 
 ## Erinnerungen
 
@@ -121,11 +134,10 @@ Für den Resturlaub den Jahresanspruch eintragen. Übertrag oder Sonderurlaub ko
 
 ## Sicherheit
 
-- **Keine Zugangsdaten auf GitHub:** Die JSON-Schlüsseldatei und die privaten iCal-Adressen gehören nur in die Konfiguration der Instanz, niemals in dieses Repository. Ist ein Schlüssel doch öffentlich geworden, ihn sofort in der Google Cloud Console löschen und einen neuen anlegen.
+- **Keine Zugangsdaten auf GitHub:** Die Schlüsseldatei und die privaten iCal-Adressen gehören nur in die Konfiguration der Instanz, niemals in dieses Repository. Ist eine Adresse doch öffentlich geworden, sie bei Google sofort **zurücksetzen**. Einen öffentlich gewordenen Schlüssel sofort in der Google Cloud Console löschen.
 - **Speicherort:** Symcon speichert die Konfiguration samt Schlüssel und Adressen in seiner Einstellungsdatei und damit auch in Backups. Backups deshalb nicht weitergeben.
 - **Fremde Einladungen:** Google kann Einladungen von Unbekannten automatisch in den Kalender eintragen. Kalender, die Geräte schalten, sollten deshalb eigene Kalender ohne Einladungen sein. In Google Kalender lässt sich unter **Termineinstellungen** festlegen, dass nur Einladungen bekannter Absender erscheinen. Alarmanlage und Türschlösser nicht allein von einem Kalender abhängig machen.
-- **Kachel:** Das Bearbeiten in der Kachel ist bei neuen Instanzen ausgeschaltet und lässt sich unter „Urlaub“ einschalten. Danach kann jeder, der die Visualisierung bedienen darf, Einträge ändern und damit Regeln auslösen und „Verreist heute“ verändern. Das ist wichtig, wenn Alarmanlage oder Heizung diese Variable auswerten.
-- **Freigegebener Google-Kalender:** Wer den Kalender bearbeiten darf, in den das Modul schreibt, kann auch dessen Einträge im Modul verändern.
+- **Kachel:** Das Bearbeiten in der Kachel ist bei neuen Instanzen ausgeschaltet und lässt sich unter „Urlaub“ einschalten. Danach kann jeder, der die Visualisierung bedienen darf, Einträge und freigegebene Google-Termine ändern oder löschen und damit Regeln auslösen und „Verreist heute“ verändern. Das ist wichtig, wenn Alarmanlage oder Heizung diese Variable auswerten.
 - **Übertragene Daten:** Für die Schulferien wird nur das Bundesland abgefragt. Erinnerungen laufen mit Titel und Uhrzeit über den Push-Dienst von Symcon.
 
 ## Arbeitstage
@@ -154,6 +166,7 @@ PKAL_DeleteEntry($id, $kennung);                      // bool
 PKAL_GetVacationBalance($id, 2027);                   // JSON: total, taken, planned, left
 PKAL_GetBridgeDays($id, 2027);                        // JSON-Liste der Vorschläge
 PKAL_Synchronize($id);                                // Kalender sofort abrufen
+PKAL_TestGoogle($id);                                 // zeigt je Google-Kalender, ob er änderbar ist
 ```
 
 ## Hinweise zu den Daten

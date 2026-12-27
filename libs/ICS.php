@@ -159,10 +159,6 @@ class ICS
         if ($ev['location'] !== '') {
             $item['l'] = $ev['location'];
         }
-        // Vom Modul selbst nach Google geschriebene Termine müssen wiedererkennbar sein
-        if (preg_match('/^pkal(e[0-9a-f]+)@google\.com$/', trim($ev['uid']), $own)) {
-            $item['u'] = $own[1];
-        }
         $out[] = $item;
     }
 

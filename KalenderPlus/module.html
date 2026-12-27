@@ -54,9 +54,26 @@
   form label.check input { width: 18px; height: 18px; flex: none; accent-color: var(--acc); }
   form [hidden] { display: none !important; }
   .error { color: var(--error-color, #dc2626); font-size: 12px; }
-  .acts { display: flex; gap: 6px; margin: 2px 0 4px 16px; }
-  .acts button { height: 32px; font-size: 12px; }
-  .block.mine { cursor: pointer; }
+  .tap { cursor: pointer; border-radius: 6px; }
+  .tap:focus-visible { outline: 2px solid var(--acc); outline-offset: 1px; }
+  li.tap:hover { background: var(--soft); }
+  #app { position: relative; }
+  #win { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: rgb(0 0 0 / .35); border-radius: 8px; }
+  #win[hidden] { display: none; }
+  .panel { width: min(100%, 440px); max-height: 100%; overflow: auto; border-radius: 12px; border: 1px solid var(--line); padding: 14px 16px; display: grid; gap: 10px; background: linear-gradient(var(--bg), var(--bg)), var(--solid, #fff); box-shadow: 0 8px 28px rgb(0 0 0 / .25); }
+  .panel .top { display: flex; align-items: center; gap: 8px; color: var(--dim); }
+  .panel .top .dot { width: 10px; height: 10px; }
+  .panel .top button { margin-left: auto; font-size: 18px; }
+  .panel h2 { font-size: 17px; overflow-wrap: anywhere; }
+  .panel form h2 { display: none; }
+  .panel dl { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .panel dt, .panel dd { margin: 0; padding: 7px 0; border-top: 1px solid var(--line); }
+  .panel dt { color: var(--dim); padding-right: 16px; }
+  .panel dd { text-align: right; overflow-wrap: anywhere; }
+  .foot { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; align-items: center; }
+  .foot .left { margin-right: auto; }
+  .foot a { color: inherit; background: var(--soft); border-radius: 8px; height: 36px; line-height: 36px; padding: 0 10px; text-decoration: none; }
+  button.del { color: var(--error-color, #dc2626); }
   input, select { font: inherit; color: var(--fg); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; height: 36px; padding: 0 8px; width: 100%; min-width: 0; }
   .next { display: none; }
   .tabs { display: flex; gap: 2px; background: var(--soft); border-radius: 10px; padding: 2px; }
@@ -144,7 +161,7 @@
     [data-mode=year] .next, [data-mode=list] .next, [data-mode=plan] .next { border: 0; padding: 0; margin: 0; }
   }
   @container (max-height: 300px) or (max-width: 270px) {
-    .wrap { display: none; }
+    .wrap, #win { display: none; }
     .mini { display: flex; flex-direction: column; height: 100%; padding: 2px; gap: 4px; overflow: auto; }
     .mini strong { font-size: 16px; }
   }
@@ -169,6 +186,7 @@
     </aside>
   </div>
   <div class="mini" id="mini"></div>
+  <div id="win" hidden></div>
 </div>
 <script>
 (function () {
@@ -181,7 +199,7 @@
   var REPEATS = [['', 'Nie'], ['week', 'Jede Woche'], ['2week', 'Alle 2 Wochen'], ['4week', 'Alle 4 Wochen'], ['month', 'Jeden Monat'], ['year', 'Jedes Jahr']];
   var BANDS = ['vacation', 'school', 'school_th'];
   var VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste'], ['plan', 'Planer']];
-  var cache = {}, mode = 'month', today = null, selected = null, adding = null, scrollTo = true, formKey = '';
+  var cache = {}, mode = 'month', today = null, selected = null, adding = null, scrollTo = true, formKey = '', waiting = null, back = null;
   var $ = function (id) { return document.getElementById(id); };
 
   // Texte aus fremden Kalendern werden ausschließlich als Text eingesetzt, nie als HTML
@@ -260,8 +278,19 @@
     select(today.indexOf(k) === 0 ? today : k.length === 4 ? k + '-01-01' : k + '-01');
   }
 
-  function item(entry) {
+  /** Öffnet beim Antippen das Fenster mit allen Angaben zum Eintrag. */
+  function tap(node, entry, date) {
+    node.classList.add('tap');
+    node.tabIndex = 0;
+    node.setAttribute('role', 'button');
+    node.addEventListener('click', function (ev) { ev.stopPropagation(); openEntry(entry, date); });
+    node.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); openEntry(entry, date); } });
+    return node;
+  }
+
+  function item(entry, date) {
     var li = el('li');
+    if (date) tap(li, entry, date);
     li.appendChild(colour(el('span', 'dot'), entry));
     var t = el('span', 't', entry.t);
     var sub = [entry.c === 'vacation' ? (entry.v ? 'Urlaub, verreist' : 'Urlaub') : LABEL[entry.c], entry.l].filter(Boolean).join(', ');
@@ -344,7 +373,7 @@
       entries.forEach(function (e) {
         var copy = Object.assign({}, e);
         if (compact && e.z && !e.h) copy.h = 'bis ' + e.z.slice(8) + '.' + e.z.slice(5, 7) + '.' + (e.z.slice(0, 4) === d.d.slice(0, 4) ? '' : e.z.slice(0, 4));
-        ul.appendChild(item(copy));
+        ul.appendChild(item(copy, d.d));
       });
       if (!entries.length) ul.appendChild(el('li', 'sub', 'Keine Einträge'));
       g.appendChild(ul);
@@ -388,7 +417,7 @@
       box.appendChild(el('span'));
       days.forEach(function (d) {
         var all = el('div', 'all');
-        d.e.forEach(function (e) { if (!e.m) { var c = chip(e); c.title = e.t; all.appendChild(c); } });
+        d.e.forEach(function (e) { if (!e.m) { var c = tap(chip(e), e, d.d); c.title = e.t; all.appendChild(c); } });
         box.appendChild(all);
       });
     } else {
@@ -419,10 +448,7 @@
         var b = colour(el('div', 'block', x.e.t), x.e);
         b.appendChild(el('div', 'sub', [x.e.h, x.e.l].filter(Boolean).join(', ')));
         b.title = x.e.h + ' ' + x.e.t;
-        if (x.e.id) {
-          b.classList.add('mine');
-          b.addEventListener('click', function () { select(d.d); });
-        }
+        tap(b, x.e, d.d);
         b.style.top = pos(x.a); b.style.height = (x.b - x.a) / (to - from) * 100 + '%';
         b.style.left = 'calc(' + x.lane / x.n * 100 + '% + 2px)'; b.style.width = 'calc(' + 100 / x.n + '% - 4px)';
         col.appendChild(b);
@@ -552,7 +578,9 @@
       d.e.forEach(function (e) {
         if (BANDS.indexOf(e.c) >= 0) { bands.appendChild(colour(el('div', 'band'), { c: e.c })); return; }
         if (dots.children.length < 4) dots.appendChild(colour(el('span', 'dot'), e));
-        cell.appendChild(chip(e));
+        var c = chip(e);
+        c.addEventListener('click', function (ev) { ev.stopPropagation(); select(d.d); openEntry(e, d.d); });
+        cell.appendChild(c);
       });
       cell.appendChild(dots);
       cell.appendChild(bands);
@@ -570,12 +598,8 @@
     box.appendChild(el('div', 'sub', 'KW ' + d.w + ', Tag ' + d.n + ' im Jahr, ' + (d.a ? 'Arbeitstag' : 'arbeitsfrei')));
     var ul = el('ul');
     d.e.forEach(function (e) {
-      if (mode === 'day' && e.m && !e.id) return; // steht bereits im Stundenraster
-      ul.appendChild(item(e));
-      var own = e.id && m.own && m.own[e.id];
-      if (!own) return;
-      if (own.g) ul.lastChild.querySelector('.t').appendChild(el('div', 'sub', own.g === 'ok' ? 'In Google gespeichert' : 'Wird an Google übertragen'));
-      if (m.edit) ul.appendChild(actions(e.id, own));
+      if (mode === 'day' && e.m) return; // steht bereits im Stundenraster
+      ul.appendChild(item(e, d.d));
     });
     box.appendChild(ul);
     // Ein offenes Formular bleibt bei Aktualisierungen im Hintergrund erhalten
@@ -584,7 +608,7 @@
     formKey = wanted;
     edit.replaceChildren();
     if (!m.edit) return;
-    if (adding) { edit.appendChild(entryForm(adding, m)); return; }
+    if (adding) { var p = adding; edit.appendChild(entryForm(p, m, function (date) { if (adding !== p) return; adding = null; if (date) { select(date); } else { render(); } })); return; }
     var add = el('button', '', 'Neuer Eintrag');
     add.type = 'button';
     add.addEventListener('click', function () { openForm({ cat: 'event', from: d.d, to: d.d }); });
@@ -593,20 +617,202 @@
 
   function openForm(preset) { adding = preset; formKey = ''; render(); var f = $('edit').querySelector('input[type=text]'); if (f) f.focus(); }
 
-  function actions(id, own) {
-    var row = el('li', 'acts'), change = el('button', '', 'Ändern'), del = el('button', '', own.repeat ? 'Serie löschen' : 'Löschen');
-    change.type = del.type = 'button';
-    change.addEventListener('click', function () { openForm(Object.assign({ id: id }, own)); });
-    del.addEventListener('click', function () {
-      if (del.dataset.sure) { adding = null; requestAction('DeleteEntry', id); del.disabled = true; } else { del.dataset.sure = '1'; del.textContent = 'Wirklich löschen?'; }
-    });
-    row.appendChild(change); row.appendChild(del);
-    return row;
+  function closeWindow() {
+    var win = $('win');
+    if (win.hidden) return;
+    win.hidden = true;
+    win.replaceChildren();
+    document.querySelector('.wrap').inert = false;
+    if (back && back.isConnected) back.focus();
+    back = null;
   }
 
-  function entryForm(p, m) {
-    var form = el('form'), f = {};
-    function field(name, text, type, value, cls, options) {
+  /** Baut das Fenster auf. Es bleibt bei Aktualisierungen im Hintergrund unverändert stehen. */
+  function openWindow(head, entry) {
+    var win = $('win'), panel = el('div', 'panel'), top = el('div', 'top'), x = el('button', '', '×');
+    if (win.hidden) back = document.activeElement;
+    // Manche Designs haben eine durchsichtige Kachelfarbe, das Fenster braucht trotzdem einen deckenden Grund
+    panel.style.setProperty('--solid', luminance(rgb('var(--fg)')) > 0.4 ? '#1c1f24' : '#fff');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', head);
+    top.appendChild(colour(el('span', 'dot'), entry));
+    top.appendChild(document.createTextNode(head));
+    x.type = 'button';
+    x.setAttribute('aria-label', 'Schließen');
+    x.addEventListener('click', closeWindow);
+    top.appendChild(x);
+    panel.appendChild(top);
+    win.replaceChildren(panel);
+    win.hidden = false;
+    document.querySelector('.wrap').inert = true;
+    x.focus();
+    return panel;
+  }
+
+  function openEntry(e, date) {
+    var m = cache[date.slice(0, 7)] || cache[key()] || {}, own = e.id && m.own && m.own[e.id], ext = e.x && m.ext && m.ext[e.x];
+    var panel = openWindow(e.c === 'event' ? 'Termindetails' : 'Details', e), dl = el('dl'), foot = el('div', 'foot'), b = e.b || [];
+    var day = function (d) { return d.slice(8) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); };
+    var row = function (name, value) { if (value) { dl.appendChild(el('dt', '', name)); dl.appendChild(el('dd', '', value)); } };
+    panel.appendChild(el('h2', '', e.t));
+    row('Kalender', e.k || (e.id ? 'Nur in Symcon' : ''));
+    row('Art', LABEL[e.c]);
+    var from = day(e.s || date), to = day(e.z || date);
+    if (b.length) {
+      row('Beginn', from + ', ' + b[0]);
+      if (e.z || b[1] !== b[0]) row('Ende', to + ', ' + (b[1] === '00:00' ? '24:00' : b[1]));
+    } else {
+      row('Beginn', from + ', ganztägig');
+      if (e.z) row('Ende', to);
+    }
+    row('Ort', e.l);
+    row('Erinnerung', e.r);
+    if (own && own.cat === 'vacation') row('Verreist', own.home ? 'Nein' : own.repeat || !own.awayFrom && !own.awayTo ? 'Ja' : day(own.awayFrom || own.from) + ' bis ' + day(own.awayTo || own.to));
+    row('Wiederholung', own && own.repeat ? REPEATS.find(function (x) { return x[0] === own.repeat; })[1] : ext && ext.series ? 'Teil einer Serie' : '');
+    panel.appendChild(dl);
+    if (ext && ext.why) panel.appendChild(el('div', 'sub', ext.why));
+    if (e.k && !ext && m.edit) panel.appendChild(el('div', 'sub', 'Dieser Kalender wird nur gelesen.'));
+    var error = el('div', 'error');
+    error.setAttribute('role', 'alert');
+    panel.appendChild(error);
+    panel.appendChild(foot);
+
+    function button(text, cls, click) {
+      var x = el('button', cls, text);
+      x.type = 'button';
+      x.addEventListener('click', click);
+      foot.appendChild(x);
+      return x;
+    }
+    function remove(scope) {
+      if (own) { requestAction('DeleteEntry', e.id); closeWindow(); return; }
+      foot.replaceChildren(el('span', 'sub', 'Wird gelöscht …'));
+      send('DeleteGoogle', { ref: e.x, was: fieldsOf(ext), scope: scope }, function (message) {
+        if (!panel.isConnected) return;
+        if (!message) { closeWindow(); return; }
+        error.textContent = message;
+        foot.replaceChildren();
+        button('Schließen', '', closeWindow);
+      });
+    }
+    function ask() {
+      foot.replaceChildren(el('span', 'left', own && own.repeat ? 'Ganze Serie wirklich löschen?' : 'Wirklich löschen?'));
+      button('Abbrechen', '', actions).focus();
+      if (ext && ext.series) {
+        button('Nur diesen Termin', 'del', function () { remove('one'); });
+        button('Ganze Serie', 'del', function () { remove('all'); });
+      } else { button('Löschen', 'del', function () { remove('one'); }); }
+    }
+    function change() {
+      var p = openWindow(own ? 'Eintrag ändern' : 'Termin ändern', e);
+      var leave = function (d) { if (!p.isConnected) return; closeWindow(); if (d) select(d); };
+      p.appendChild(own ? entryForm(Object.assign({ id: e.id }, own), m, leave) : googleForm(Object.assign({ ref: e.x, was: fieldsOf(ext) }, ext), leave));
+    }
+    function actions() {
+      var can = m.edit && (own || ext && !ext.why);
+      foot.replaceChildren();
+      if (can) button('Löschen', 'del left', ask);
+      if (ext && ext.link) {
+        var a = el('a', '', 'In Google');
+        a.title = 'In Google Kalender öffnen';
+        a.href = 'https://www.google.com/calendar/event?eid=' + encodeURIComponent(ext.link);
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        foot.appendChild(a);
+      }
+      button('Schließen', '', closeWindow);
+      if (can) button('Bearbeiten', 'main', change);
+    }
+    actions();
+  }
+
+  /** Der angezeigte Stand, damit das Modul zwischenzeitliche Änderungen in Google erkennt */
+  function fieldsOf(ext) {
+    return { title: ext.title, location: ext.location, from: ext.from, to: ext.to, time: ext.time, timeEnd: ext.timeEnd };
+  }
+
+  /** Schickt eine Änderung an Google und wartet auf die Antwort des Moduls. */
+  function send(action, data, done) {
+    data.n = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    clearTimeout(waiting && waiting.timer);
+    waiting = { n: data.n, done: done, timer: setTimeout(function () { waiting = null; done('Keine Antwort von Google. Bitte prüfen, ob die Änderung angekommen ist.'); }, 60000) };
+    requestAction(action, JSON.stringify(data));
+  }
+
+  /** Formular für einen Termin, der schon in Google steht */
+  function googleForm(p, leave) {
+    var form = el('form'), f = {}, field = fields(form, f);
+    form.noValidate = true;
+    form.appendChild(el('h2', 'full', 'Google-Termin ändern'));
+    if (p.series) field('scope', 'Gilt für', '', 'one', 'full', [['one', 'Nur diesen Termin'], ['all', 'Ganze Serie']]);
+    var hint = el('div', 'sub full', 'Ändert auch vergangene Termine der Serie. Einzeln verschobene oder gelöschte Termine kann Google dabei zurücksetzen.');
+    form.appendChild(hint);
+    field('title', 'Titel', 'text', p.title, 'full');
+    var all = field('all', 'Ganztägig', 'checkbox', !p.time, 'check full');
+    var d1 = field('from', 'Von', 'date', p.from), d2 = field('to', 'Bis', 'date', p.to);
+    var t1 = field('time', 'Beginn', 'time', p.time || '09:00'), t2 = field('timeEnd', 'Ende', 'time', p.timeEnd || '10:00');
+    field('location', 'Ort', 'text', p.location, 'full');
+    var error = el('div', 'error full');
+    error.setAttribute('role', 'alert');
+    form.appendChild(error);
+    var cancel = el('button', '', 'Abbrechen'), save = el('button', 'main', 'Speichern');
+    cancel.type = 'button'; save.type = 'submit';
+    form.appendChild(cancel); form.appendChild(save);
+    function minutes(v) { return +v.slice(0, 2) * 60 + +v.slice(3); }
+    function adapt() {
+      var whole = f.scope && f.scope.value === 'all';
+      hint.hidden = !whole;
+      all.hidden = whole;
+      f.from.disabled = whole;
+      f.to.disabled = whole && !!p.time;
+      if (whole) { f.all.checked = !p.time; f.from.value = p.from; if (p.time) f.to.value = p.to; }
+      t1.hidden = t2.hidden = f.all.checked;
+    }
+    if (f.scope) f.scope.addEventListener('change', adapt);
+    f.all.addEventListener('change', adapt);
+    // Dauer beibehalten, wenn Beginn oder Tag verschoben wird
+    var last = { from: f.from.value, time: f.time.value };
+    f.from.addEventListener('change', function () {
+      if (!f.from.value) return;
+      var n = Math.round((new Date(f.from.value + 'T12:00:00') - new Date(last.from + 'T12:00:00')) / 864e5);
+      if (f.to.value) f.to.value = addDays(f.to.value, n);
+      last.from = f.from.value;
+    });
+    f.time.addEventListener('change', function () {
+      if (!f.time.value || !f.timeEnd.value) return;
+      var end = minutes(f.timeEnd.value) + minutes(f.time.value) - minutes(last.time);
+      if (f.from.value === f.to.value && end >= 0 && end < 1440) f.timeEnd.value = String(Math.floor(end / 60)).padStart(2, '0') + ':' + String(end % 60).padStart(2, '0');
+      last.time = f.time.value;
+    });
+    adapt();
+    cancel.addEventListener('click', function () { leave(); });
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var timed = !f.all.checked, a = f.from.value + (timed ? f.time.value : ''), b = f.to.value + (timed ? f.timeEnd.value : '');
+      error.textContent = !f.from.value || !f.to.value ? 'Bitte Beginn und Ende angeben.'
+        : timed && (!f.time.value || !f.timeEnd.value) ? 'Bitte Uhrzeiten angeben oder „Ganztägig“ wählen.'
+        : b < a ? 'Das Ende liegt vor dem Beginn.' : '';
+      if (error.textContent) return;
+      save.disabled = cancel.disabled = true;
+      save.textContent = 'Wird gespeichert …';
+      send('SaveGoogle', {
+        ref: p.ref, was: p.was, scope: f.scope ? f.scope.value : 'one', title: f.title.value, location: f.location.value,
+        from: f.from.value, to: f.to.value, time: timed ? f.time.value : '', timeEnd: timed ? f.timeEnd.value : ''
+      }, function (message) {
+        if (message) {
+          error.textContent = message;
+          save.disabled = cancel.disabled = false;
+          save.textContent = 'Speichern';
+        } else { leave(f.from.value); }
+      });
+    });
+    return form;
+  }
+
+  /** Liefert eine Funktion, die beschriftete Eingabefelder an ein Formular anhängt. */
+  function fields(form, f) {
+    return function (name, text, type, value, cls, options) {
       var label = el('label', cls || '', type === 'checkbox' ? undefined : text), input = el(options ? 'select' : 'input');
       if (options) { options.forEach(function (o) { var x = el('option', '', o[1]); x.value = o[0]; input.appendChild(x); }); } else { input.type = type; }
       if (type === 'checkbox') { input.checked = value; } else { input.value = value; }
@@ -615,11 +821,17 @@
       f[name] = input;
       form.appendChild(label);
       return label;
-    }
+    };
+  }
+
+  function entryForm(p, m, leave) {
+    var form = el('form'), f = {}, field = fields(form, f), once = Math.random().toString(36).slice(2) + Date.now().toString(36);
     form.noValidate = true;
     form.appendChild(el('h2', 'full', p.id ? 'Eintrag ändern' : 'Neuer Eintrag'));
     field('cat', 'Art', '', p.cat || 'event', 'full', KINDS);
     field('title', 'Titel', 'text', p.title || '', 'full').querySelector('input').maxLength = 120;
+    var cals = p.id ? [] : (m.cals || []).map(function (c) { return [c.id, c.name]; });
+    var cal = field('cal', 'Speichern in', '', cals.length ? cals[0][0] : '', 'full', cals.concat([['', 'Nur in Symcon']]));
     var all = field('all', 'Ganztägig', 'checkbox', !p.time && !!p.id, 'check full');
     field('from', 'Von', 'date', p.from);
     field('to', 'Bis', 'date', p.to);
@@ -631,7 +843,6 @@
     var away = field('away', 'Verreist', 'checkbox', !!p.id && p.cat === 'vacation' && !p.home, 'check full');
     var away1 = field('awayFrom', 'Verreist von', 'date', p.awayFrom || p.from), away2 = field('awayTo', 'Verreist bis', 'date', p.awayTo || p.to);
     var whole = [p.from, p.to];
-    var google = field('google', 'Auch in Google Kalender speichern', 'checkbox', p.id ? !!p.google : true, 'check full');
     var error = el('div', 'error full');
     error.setAttribute('role', 'alert');
     function adapt() {
@@ -639,10 +850,10 @@
       all.hidden = !timed;
       t1.hidden = t2.hidden = !timed || f.all.checked;
       loc.hidden = c !== 'event';
+      cal.hidden = c !== 'event' || !cals.length;
       away.hidden = c !== 'vacation';
       away1.hidden = away2.hidden = away.hidden || !f.away.checked;
       until.hidden = !f.repeat.value;
-      google.hidden = !m.google;
       f.title.placeholder = KINDS.find(function (k) { return k[0] === c; })[1];
     }
     f.cat.addEventListener('change', function () { if (f.cat.value === 'waste') f.all.checked = true; adapt(); });
@@ -667,7 +878,7 @@
     form.appendChild(error);
     var cancel = el('button', '', 'Abbrechen'), save = el('button', 'main', 'Speichern');
     cancel.type = 'button'; save.type = 'submit';
-    cancel.addEventListener('click', function () { adding = null; render(); });
+    cancel.addEventListener('click', function () { leave(); });
     form.appendChild(cancel); form.appendChild(save);
     form.addEventListener('submit', function (ev) {
       ev.preventDefault();
@@ -682,13 +893,26 @@
         : f.repeat.value && f.until.value && f.until.value < f.from.value ? 'Die Wiederholung endet vor dem ersten Termin.' : '';
       if (error.textContent) return;
       save.disabled = true;
+      if (!cal.hidden && f.cal.value) {
+        cancel.disabled = true;
+        save.textContent = 'Wird gespeichert …';
+        send('NewGoogle', {
+          form: once, cal: f.cal.value, title: f.title.value, location: f.location.value, from: f.from.value, to: f.to.value,
+          time: timed ? f.time.value : '', timeEnd: timed ? f.timeEnd.value : '', repeat: f.repeat.value, until: f.repeat.value ? f.until.value : ''
+        }, function (message) {
+          if (!message) { leave(f.from.value); return; }
+          error.textContent = message;
+          save.disabled = cancel.disabled = false;
+          save.textContent = 'Speichern';
+        });
+        return;
+      }
       requestAction('SaveEntry', JSON.stringify({
         id: p.id || '', cat: f.cat.value, title: f.title.value, from: f.from.value, to: f.to.value,
         time: timed ? f.time.value : '', timeEnd: timed ? f.timeEnd.value : '', location: f.location.value,
-        repeat: f.repeat.value, until: f.repeat.value ? f.until.value : '', home: !f.away.checked, awayFrom: away1.hidden ? '' : f.awayFrom.value, awayTo: away2.hidden ? '' : f.awayTo.value, google: !!m.google && f.google.checked
+        repeat: f.repeat.value, until: f.repeat.value ? f.until.value : '', home: !f.away.checked, awayFrom: away1.hidden ? '' : f.awayFrom.value, awayTo: away2.hidden ? '' : f.awayTo.value
       }));
-      adding = null;
-      select(f.from.value);
+      leave(f.from.value);
     });
     return form;
   }
@@ -729,6 +953,15 @@
       requestAction('Load', key());
       return;
     }
+    if (m.type === 'result') {
+      if (waiting && waiting.n === m.n) {
+        var done = waiting.done;
+        clearTimeout(waiting.timer);
+        waiting = null;
+        done(m.error);
+      }
+      return;
+    }
     today = m.today;
     if (selected === null) selected = today;
     var id = m.type === 'plan' ? 'P' + m.year : m.type === 'year' ? m.year : m.month;
@@ -747,6 +980,8 @@
   $('prev').addEventListener('click', function () { step(-1); });
   $('next').addEventListener('click', function () { step(1); });
   $('now').addEventListener('click', function () { select(today); });
+  $('win').addEventListener('click', function (ev) { if (ev.target === $('win') && !$('win').querySelector('form')) closeWindow(); });
+  document.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') closeWindow(); });
   // Zeitmarke nachführen, ohne ein offenes Formular zu stören
   setInterval(function () { if (selected && (mode === 'day' || mode === 'week') && !adding) render(); }, 60000);
 })();

@@ -19,7 +19,6 @@ class KalenderPlus extends IPSModuleStrict
 
     private const STATUS_RULE = 204;
     private const STATUS_REMINDER = 205;
-    private const STATUS_GOOGLE = 206;
 
     private const MODULE_TILE = '{B5B875BB-9B76-45FD-4E67-2607E45B3AC4}';
     private const MODULE_WEBFRONT = '{3565B1F2-8F7B-4311-A4B6-1BF1D868F39E}';
@@ -33,7 +32,7 @@ class KalenderPlus extends IPSModuleStrict
     private const MAX_DOWNLOAD = 8 * 1024 * 1024;
 
     /** Stand der Konfiguration, siehe Migrate() */
-    private const CONFIG_VERSION = 6;
+    private const CONFIG_VERSION = 7;
 
     private ?array $cache = null;
 
@@ -44,7 +43,7 @@ class KalenderPlus extends IPSModuleStrict
         foreach (['EnableDE' => true, 'SchoolDE' => true, 'EnableTH' => true, 'SchoolTH' => false, 'ShowSpecial' => true,
             'Work1' => true, 'Work2' => true, 'Work3' => true, 'Work4' => true, 'Work5' => true, 'Work6' => false, 'Work7' => false,
             'FreeDE' => true, 'FreeTH' => false, 'FreeXmas' => false, 'TileEdit' => false,
-            'ReminderEnabled' => false, 'RulesEnabled' => false, 'GoogleEnabled' => false] as $name => $default) {
+            'ReminderEnabled' => false, 'RulesEnabled' => false] as $name => $default) {
             $this->RegisterPropertyBoolean($name, $default);
         }
         foreach (['SeasonMode' => 0, 'SyncInterval' => 60] as $name => $default) {
@@ -55,7 +54,6 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('ReminderTo', '22:00');
         $this->RegisterPropertyString('Reminders', json_encode(self::DEFAULT_REMINDERS));
         $this->RegisterPropertyString('GoogleKey', '');
-        $this->RegisterPropertyString('GoogleCalendar', '');
         $this->RegisterPropertyString('State', 'RP');
         $this->RegisterPropertyString('DefaultView', 'month');
         $this->RegisterPropertyString('MarkStyle', 'bar');
@@ -71,9 +69,6 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterAttributeString('ReminderConfig', '');
         $this->RegisterAttributeString('ReminderError', '');
         $this->RegisterAttributeString('RuleState', '{}');
-        $this->RegisterAttributeString('GoogleDeleted', '{}');
-        $this->RegisterAttributeString('GoogleMarker', '');
-        $this->RegisterAttributeString('GoogleError', '');
 
         $this->RegisterTimer('DayTimer', 0, 'PKAL_Update($_IPS[\'TARGET\']);');
         $this->RegisterTimer('SyncTimer', 0, 'PKAL_Synchronize($_IPS[\'TARGET\']);');
@@ -123,6 +118,12 @@ class KalenderPlus extends IPSModuleStrict
             unset($row);
             $data->configuration->$property = json_encode($rows);
         }
+        // Vor 1.8 gab es einen eigenen Schalter. Ein nicht benutzter Schlüssel soll nicht zurückbleiben
+        if (empty($data->configuration->GoogleEnabled)) {
+            unset($data->configuration->GoogleKey);
+        }
+        unset($data->configuration->GoogleEnabled, $data->configuration->GoogleCalendar,
+            $data->attributes->GoogleDeleted, $data->attributes->GoogleMarker, $data->attributes->GoogleError);
         $data->attributes->ConfigVersion = self::CONFIG_VERSION;
         return json_encode($data, JSON_PRESERVE_ZERO_FRACTION);
     }
@@ -186,8 +187,15 @@ class KalenderPlus extends IPSModuleStrict
             }
         }
         unset($action);
+        $account = Google::account((string) base64_decode($this->ReadPropertyString('GoogleKey')));
         $plain = array_column(array_filter($this->Sources(), static fn (array $s): bool => !$s['file'] && self::IsPlainHttp($s['data'])), 'name');
         foreach ($form['elements'] as &$element) {
+            foreach ($element['items'] ?? [] as $i => $item) {
+                if (($item['name'] ?? '') === 'GoogleAccount') {
+                    $element['items'][$i]['caption'] = $account !== '' ? 'Gib jeden Kalender, den du ändern möchtest, in Google mit dem Recht "Termine ändern" frei für: ' . $account
+                        : ($this->ReadPropertyString('GoogleKey') === '' ? 'Nach dem Übernehmen der Schlüsseldatei steht hier die Adresse, für die du deine Kalender in Google freigibst.' : 'Diese Datei ist kein JSON-Schlüssel eines Google-Dienstkontos.');
+                }
+            }
             if (($element['name'] ?? '') === 'InsecureWarning' && $plain) {
                 $element['visible'] = true;
                 $element['caption'] .= ' Betroffen: ' . implode(', ', $plain);
@@ -257,8 +265,6 @@ class KalenderPlus extends IPSModuleStrict
             $this->SetStatus(self::STATUS_DATE);
         } elseif ($this->HasInvalidRules()) {
             $this->SetStatus(self::STATUS_RULE);
-        } elseif ($this->ReadPropertyBoolean('GoogleEnabled') && $this->ReadAttributeString('GoogleError') !== '') {
-            $this->SetStatus(self::STATUS_GOOGLE);
         } elseif ($this->ReadAttributeString('ReminderError') !== '') {
             $this->SetStatus(self::STATUS_REMINDER);
         } else {
@@ -285,6 +291,14 @@ class KalenderPlus extends IPSModuleStrict
                 $entry = $old['cals'][$key] ?? ['ts' => 0, 'ev' => []];
                 $entry['err'] = '';
                 try {
+                    [$google, $entry['note']] = $this->GoogleEvents($key, $source, $from, $to, !empty($entry['api']));
+                    $entry['api'] = $google !== null;
+                    if ($google !== null) {
+                        $entry['ev'] = $google;
+                        $entry['ts'] = time();
+                        $new['cals'][$key] = $entry;
+                        continue;
+                    }
                     $data = $source['file'] ? base64_decode($source['data'], true) : $this->Download($source['data'], self::MAX_DOWNLOAD, $source['insecure']);
                     if (!is_string($data) || !ICS::isCalendar($data)) {
                         throw new RuntimeException('Der Inhalt ist keine iCalendar-Datei');
@@ -303,10 +317,9 @@ class KalenderPlus extends IPSModuleStrict
         } finally {
             IPS_SemaphoreLeave($lock);
         }
-        $this->RunGoogle(true);
         $this->Update();
         $this->UpdateFormField('SyncStatus', 'values', json_encode($this->SourceStatus()));
-        return !$this->HasSourceErrors() && $this->ReadAttributeString('GoogleError') === '';
+        return !$this->HasSourceErrors();
     }
 
     /** Alle Angaben zu einem Tag ("YYYY-MM-DD", leer = heute) als JSON. */
@@ -398,14 +411,10 @@ class KalenderPlus extends IPSModuleStrict
         $this->EditEntries(function (array $list) use ($ID, &$found): array
         {
             $found = isset($list[$ID]);
-            if ($found && !empty($list[$ID]['g'])) {
-                $this->Tombstone($ID, false, $list[$ID]['gcal'] ?? '');
-            }
             unset($list[$ID]);
             return $list;
         });
         if ($found) {
-            $this->ScheduleGoogle();
             $this->Update();
         }
         return $found;
@@ -429,24 +438,25 @@ class KalenderPlus extends IPSModuleStrict
         return json_encode($this->Bridges($Year, "$Year-01-01"));
     }
 
-    /** Überträgt neue, geänderte und gelöschte Einträge sofort nach Google. */
-    public function PushGoogle(): void
-    {
-        $this->RunGoogle(false);
-        $this->Update();
-    }
-
-    /** Prüft Schlüssel, Freigabe und Schreibrecht für Google. */
+    /** Zeigt je Google-Kalender, ob Termine geändert werden können. */
     public function TestGoogle(): bool
     {
-        try {
-            $this->GoogleClient()->check();
-        } catch (Throwable $e) {
-            echo $e->getMessage();
+        $account = Google::account((string) base64_decode($this->ReadPropertyString('GoogleKey')));
+        if ($account === '') {
+            echo 'Bitte zuerst die Schlüsseldatei des Google-Dienstkontos auswählen und die Änderungen übernehmen.';
             return false;
         }
-        echo 'Verbindung steht. Einträge können in den Google-Kalender geschrieben werden.';
-        return true;
+        $all = true;
+        $lines = [];
+        foreach ($this->Sources() as $key => $source) {
+            if ($source['gid'] !== '') {
+                [$events, $note] = $this->GoogleEvents($key, $source, time(), time() + 86400, false);
+                $lines[] = $source['name'] . ': ' . ($events !== null ? 'Termine sind änderbar.' : $note);
+                $all = $all && $events !== null;
+            }
+        }
+        echo $lines ? implode("\n", $lines) : 'Es ist noch kein Google-Kalender mit seiner iCal-Adresse eingetragen.';
+        return $lines && $all;
     }
 
     /** Sendet eine Testnachricht an alle Ziele. */
@@ -512,6 +522,20 @@ class KalenderPlus extends IPSModuleStrict
                     $this->UpdateVisualizationValue(json_encode($this->PlanPayload((int) $m[1]), JSON_UNESCAPED_UNICODE));
                 }
                 break;
+            case 'NewGoogle':
+            case 'SaveGoogle':
+            case 'DeleteGoogle':
+                $in = json_decode((string) $Value, true);
+                $in = is_array($in) ? $in : [];
+                $error = '';
+                try {
+                    $this->EditGoogle($in, $Ident);
+                } catch (Throwable $e) {
+                    $error = $e->getMessage();
+                }
+                // Die Kennung sorgt dafür, dass nur das Gerät die Antwort zeigt, von dem die Änderung kam
+                $this->UpdateVisualizationValue(json_encode(['type' => 'result', 'n' => mb_substr((string) ($in['n'] ?? ''), 0, 40), 'error' => $error], JSON_UNESCAPED_UNICODE));
+                break;
             case 'SaveEntry':
             case 'DeleteEntry':
                 if (!$this->ReadPropertyBoolean('TileEdit')) {
@@ -542,6 +566,20 @@ class KalenderPlus extends IPSModuleStrict
         $map = $this->DayMap($start, Holidays::addDays($start, 41));
         $days = [];
         $own = [];
+        $refs = [];
+        $rules = $this->ReadPropertyBoolean('ReminderEnabled') ? $this->ReminderRules() : [];
+        $remind = static function (array $e) use ($rules): string
+        {
+            $r = [];
+            foreach ($rules as $x) {
+                if (self::CategoryMatches($x['cat'], $e['cat']) && self::TextMatches($x['text'], $e['title'])) {
+                    $r[] = ($x['unit'] === 'days' && $x['amount'] === 0 ? 'am selben Tag' : $x['amount'] . ' '
+                        . ['minutes' => ['Minuten', 'Minute'], 'hours' => ['Stunden', 'Stunde'], 'days' => ['Tage', 'Tag']][$x['unit']][(int) ($x['amount'] === 1)] . ' vorher')
+                        . ($x['unit'] === 'days' ? sprintf(' um %02d:%02d', intdiv($x['time'], 60), $x['time'] % 60) : '');
+                }
+            }
+            return implode(', ', array_unique($r));
+        };
         foreach ($map as $date => $day) {
             $ts = strtotime($date);
             $entries = [];
@@ -550,6 +588,9 @@ class KalenderPlus extends IPSModuleStrict
                     if (isset($e['id'])) {
                         $own[$e['id']] = true;
                     }
+                    if (isset($e['ref'])) {
+                        $refs[$e['ref']] = true;
+                    }
                     $entries[] = array_filter([
                         'c'  => $e['cat'],
                         't'  => $e['title'],
@@ -557,7 +598,11 @@ class KalenderPlus extends IPSModuleStrict
                         'l'  => $e['location'] ?? null,
                         'f'  => $e['color'] ?? null,
                         'id' => $e['id'] ?? null,
+                        'x'  => $e['ref'] ?? null,
+                        'k'  => $e['source'] ?? null,
                         'm'  => $e['minutes'] ?? null,
+                        'b'  => isset($e['begin']) ? [$e['begin'], $e['timeEnd']] : null,
+                        'r'  => $remind($e) ?: null,
                         'v'  => ($e['awayFrom'] ?? '9') <= $date && $date <= ($e['awayTo'] ?? '') ? 1 : null,
                         's'  => $e['start'] === $e['end'] ? null : $e['start'],
                         'z'  => $e['start'] === $e['end'] ? null : $e['end']
@@ -586,12 +631,9 @@ class KalenderPlus extends IPSModuleStrict
             'stats'  => $stats,
             'days'   => $days,
             'up'     => $up,
-            'google' => $this->ReadPropertyBoolean('GoogleEnabled'),
-            'own'    => (object) array_map(static function (array $e): array
-            {
-                $e['g'] = !empty($e['google']) ? (($e['ghash'] ?? '') === self::EntryHash($e) ? 'ok' : 'wait') : '';
-                return array_diff_key($e, ['gcal' => 1, 'gup' => 1, 'ghash' => 1, 'inst' => 1]);
-            }, array_intersect_key($this->Entries(), $own))
+            'cals'   => $this->GoogleTargets(),
+            'ext'    => (object) $this->GoogleDetails($refs),
+            'own'    => (object) array_intersect_key($this->Entries(), $own)
         ];
     }
 
@@ -629,7 +671,7 @@ class KalenderPlus extends IPSModuleStrict
             $vacations[] = ['t' => $e['title'], 's' => $e['start'], 'z' => $e['end'], 'n' => $days, 'v' => isset($e['awayFrom']) ? [$e['awayFrom'], $e['awayTo']] : null];
         }
         usort($vacations, static fn (array $a, array $b): int => $a['s'] <=> $b['s']);
-        return ['type' => 'plan', 'year' => (string) $year, 'today' => $today, 'edit' => $this->ReadPropertyBoolean('TileEdit'), 'google' => $this->ReadPropertyBoolean('GoogleEnabled'),
+        return ['type' => 'plan', 'year' => (string) $year, 'today' => $today, 'edit' => $this->ReadPropertyBoolean('TileEdit'),
             'balance' => $this->ReadPropertyFloat('VacationDays') > 0 ? $this->VacationBalance($year) : null,
             'vacations' => $vacations, 'bridges' => $this->Bridges($year, $today)];
     }
@@ -672,7 +714,7 @@ class KalenderPlus extends IPSModuleStrict
 
     /**
      * Alle Einträge zwischen $from und $to (einschließlich).
-     * Felder: cat, title, start, end (Y-m-d, einschließlich), optional time, timeEnd, location, color, id, source,
+     * Felder: cat, title, start, end (Y-m-d, einschließlich), optional time, timeEnd, location, color, id, source, ref,
      * bei eigenem Urlaub awayFrom und awayTo, wenn man dabei verreist ist
      *
      * Mit $internal zusätzlich match (echter Titel eines Kalenders, der nur "Belegt" anzeigt).
@@ -757,15 +799,6 @@ class KalenderPlus extends IPSModuleStrict
             // Ein Ende um 00:00 gehört zum Vortag
             $end = $v['timeEnd'] === '00:00' && $v['to'] > $v['from'] ? Holidays::addDays($v['to'], -1) : $v['to'];
             $span = Planner::daysBetween($v['from'], $end);
-            if (isset($v['inst'])) {
-                // In Google wurden einzelne Termine der Serie verschoben oder gelöscht
-                foreach ($v['inst'] as [$s, $e, $time, $timeEnd, $title, $location]) {
-                    $last = $timeEnd === '00:00' && $e > $s ? Holidays::addDays($e, -1) : $e;
-                    $add($v['cat'], $title, $s, $last, ['id' => $id] + ($v['cat'] === 'vacation' ? Planner::away($v, $s, $last) : [])
-                        + ($time === '' ? [] : ['time' => $time, 'timeEnd' => $timeEnd]) + ($location === '' ? [] : ['location' => $location]));
-                }
-                continue;
-            }
             foreach (Planner::occurrences($v['from'], $end, $v['repeat'], $v['until'], $from, $to) as $d) {
                 $last = Holidays::addDays($d, $span);
                 $add($v['cat'], $v['title'], $d, $last, $extra + ($v['cat'] === 'vacation' ? Planner::away($v, $d, $last) : []));
@@ -773,14 +806,13 @@ class KalenderPlus extends IPSModuleStrict
         }
 
         $cache = $this->Cache()['cals'] ?? [];
-        // Eigene Termine kommen über das iCal-Abo ein zweites Mal zurück, gelöschte oft noch Stunden später
-        $known = $this->Entries() + (json_decode($this->ReadAttributeString('GoogleDeleted'), true) ?: []);
+        $editable = $this->ReadPropertyBoolean('TileEdit') && $this->ReadPropertyString('GoogleKey') !== '';
         foreach ($this->Sources() as $key => $source) {
             foreach ($cache[$key]['ev'] ?? [] as $ev) {
-                if (isset($ev['u'], $known[$ev['u']])) {
-                    continue;
-                }
                 $extra = ['color' => $source['color'], 'source' => $source['name']];
+                if (isset($ev['x']) && !$source['busy'] && $editable) {
+                    $extra['ref'] = $ev['x'];
+                }
                 if (isset($ev['l']) && !$source['busy']) {
                     $extra['location'] = $ev['l'];
                 }
@@ -821,6 +853,7 @@ class KalenderPlus extends IPSModuleStrict
             for ($d = max($from, $e['start']); $d <= min($to, $e['end']); $d = Holidays::addDays($d, 1)) {
                 $entry = $e;
                 if (isset($e['time'])) {
+                    $entry['begin'] = $e['time'];
                     $minutes = static fn (string $t): int => 60 * (int) substr($t, 0, 2) + (int) substr($t, 3, 2);
                     if ($d === $e['start'] || $d === $e['end']) {
                         $begin = $d === $e['start'] ? $minutes($e['time']) : 0;
@@ -988,8 +1021,7 @@ class KalenderPlus extends IPSModuleStrict
             // Leer bedeutet: den ganzen Urlaub
             'awayFrom' => $awayFrom === $from ? '' : $awayFrom,
             'awayTo'   => $awayTo === $to ? '' : $awayTo,
-            'location' => $cat === 'event' ? $text('location', 120) : '',
-            'google'   => $this->ReadPropertyBoolean('GoogleEnabled') && (bool) ($in['google'] ?? true)
+            'location' => $cat === 'event' ? $text('location', 120) : ''
         ];
         $id = $text('id', 20);
         $this->EditEntries(function (array $list) use (&$id, $entry): array
@@ -999,18 +1031,9 @@ class KalenderPlus extends IPSModuleStrict
             } elseif (!isset($list[$id])) {
                 throw new InvalidArgumentException('Der Eintrag wurde inzwischen gelöscht');
             }
-            $old = $list[$id] ?? [];
-            if (!empty($old['g'])) {
-                if ($entry['google']) {
-                    $entry += ['g' => true, 'gcal' => $old['gcal'] ?? ''];
-                } else {
-                    $this->Tombstone($id, false, $old['gcal'] ?? '');
-                }
-            }
             $list[$id] = $entry;
             return $list;
         });
-        $this->ScheduleGoogle();
         // Wer gerade etwas einträgt, braucht dafür keine sofortige Erinnerung
         $this->SkipDueReminders($id);
         $this->Update();
@@ -1041,18 +1064,17 @@ class KalenderPlus extends IPSModuleStrict
         {
             foreach ($old as $v) {
                 // Der Buchstabe verhindert, dass PHP eine rein numerische Kennung in eine Zahl umwandelt
-                $list['e' . $v['id']] = ['cat' => 'vacation', 'title' => $v['name'], 'from' => $v['from'], 'to' => $v['to'], 'time' => '', 'timeEnd' => '', 'repeat' => '', 'until' => '', 'home' => false, 'location' => '', 'google' => false];
+                $list['e' . $v['id']] = ['cat' => 'vacation', 'title' => $v['name'], 'from' => $v['from'], 'to' => $v['to'], 'time' => '', 'timeEnd' => '', 'repeat' => '', 'until' => '', 'home' => false, 'location' => ''];
             }
             return $list;
         });
         $this->WriteAttributeString('TileVacations', '[]');
     }
 
-    // --- Google schreiben ----------------------------------------------------------------------
+    // --- Google-Termine bearbeiten -------------------------------------------------------------
 
-    private function GoogleClient(): Google
+    private function GoogleClient(string $calendar): Google
     {
-        $calendar = trim($this->ReadPropertyString('GoogleCalendar'));
         $key = (string) base64_decode($this->ReadPropertyString('GoogleKey'));
         $id = sha1($key);
         $cached = json_decode($this->GetBuffer('GoogleToken'), true) ?: [];
@@ -1060,173 +1082,178 @@ class KalenderPlus extends IPSModuleStrict
         return new Google($key, $calendar, date_default_timezone_get(), fn (string $method, string $url, array $headers, ?string $body): array => $this->Request($method, $url, $headers, $body), $token);
     }
 
-    private function ScheduleGoogle(): void
+    private function KeepToken(Google $google): void
     {
-        if ($this->ReadPropertyBoolean('GoogleEnabled')) {
-            // Im Hintergrund, damit die Kachel sofort reagiert
-            $this->RegisterOnceTimer('GooglePush', 'PKAL_PushGoogle(' . $this->InstanceID . ');');
+        $id = sha1((string) base64_decode($this->ReadPropertyString('GoogleKey')));
+        $cached = json_decode($this->GetBuffer('GoogleToken'), true) ?: [];
+        if ($google->token() !== '' && $google->token() !== ($cached['token'] ?? '')) {
+            $this->SetBuffer('GoogleToken', json_encode(['id' => $id, 'token' => $google->token(), 'until' => time() + 2700]));
         }
     }
 
-    /** Merkt einen gelöschten Eintrag vor. Der Vermerk bleibt, bis auch das iCal-Abo aktuell ist. */
-    private function Tombstone(string $id, bool $done, string $calendar): void
+    /**
+     * Liest einen als iCal eingetragenen Google-Kalender über die Schnittstelle, wenn er dem Dienstkonto zum Ändern
+     * freigegeben ist. Nur dann sind die Kennungen bekannt, die zum Bearbeiten nötig sind.
+     *
+     * @return array{0:?array,1:string} Termine, sonst null und der Grund, warum der Kalender nur gelesen wird
+     */
+    private function GoogleEvents(string $key, array $source, int $from, int $to, bool $before): array
     {
-        $list = json_decode($this->ReadAttributeString('GoogleDeleted'), true) ?: [];
-        $list = array_filter($list, static fn (array $x): bool => !$x['done'] || $x['ts'] > time() - 14 * 86400);
-        $list[$id] = ['ts' => time(), 'done' => $done, 'cal' => $calendar];
-        $this->WriteAttributeString('GoogleDeleted', json_encode((object) $list));
-    }
-
-    private function RunGoogle(bool $pull): void
-    {
-        if (!$this->ReadPropertyBoolean('GoogleEnabled')) {
-            $this->WriteAttributeString('GoogleError', '');
-            return;
+        if ($source['gid'] === '' || $this->ReadPropertyString('GoogleKey') === '') {
+            return [null, ''];
         }
-        $lock = 'PKAL_Google_' . $this->InstanceID;
-        if (!IPS_SemaphoreEnter($lock, 30000)) {
-            return;
-        }
-        $error = '';
         try {
-            if ($this->ReadAttributeString('GoogleMarker') === '') {
-                $this->WriteAttributeString('GoogleMarker', bin2hex(random_bytes(8)));
-            }
-            $google = $this->GoogleClient();
-            $this->GoogleSend($google);
-            if ($pull) {
-                $this->GoogleReceive($google);
-            }
-            $this->SetBuffer('GoogleToken', json_encode(['id' => sha1((string) base64_decode($this->ReadPropertyString('GoogleKey'))), 'token' => $google->token(), 'until' => time() + 2700]));
+            $google = $this->GoogleClient($source['gid']);
+            $events = $google->events($from, $to);
+            $this->KeepToken($google);
         } catch (Throwable $e) {
-            $error = $e->getMessage();
-            $this->LogMessage('Google: ' . $error, KL_WARNING);
+            // Bei einer kurzen Störung den letzten Stand behalten, statt auf das langsamere iCal-Abo zurückzufallen
+            if ($before && $e->getCode() === 0) {
+                throw $e;
+            }
+            return [null, $e->getMessage()];
+        }
+        if ($events === null) {
+            return [null, 'Nur zum Lesen freigegeben. Nötig ist das Recht "Termine ändern"'];
+        }
+        return [array_map(static fn (array $ev): array => $ev + ['x' => substr(sha1($key . '|' . $ev['g']), 0, 16)], $events), ''];
+    }
+
+    /** Kalender, in denen die Kachel neue Termine anlegen kann */
+    private function GoogleTargets(): array
+    {
+        $r = [];
+        if ($this->ReadPropertyBoolean('TileEdit') && $this->ReadPropertyString('GoogleKey') !== '') {
+            foreach ($this->Sources() as $key => $source) {
+                if ($source['gid'] !== '' && !$source['busy'] && !empty($this->Cache()['cals'][$key]['api'])) {
+                    $r[] = ['id' => substr(sha1($key), 0, 16), 'name' => $source['name']];
+                }
+            }
+        }
+        return $r;
+    }
+
+    /** Angaben eines gelesenen Google-Termins im Format von Google::fromEvent */
+    private static function GoogleFields(array $ev): array
+    {
+        return ['title' => $ev['t'], 'location' => $ev['l'] ?? ''] + ($ev['a']
+            ? ['from' => $ev['s'], 'to' => $ev['e'], 'time' => '', 'timeEnd' => '']
+            : ['from' => date('Y-m-d', $ev['s']), 'to' => date('Y-m-d', $ev['e']), 'time' => date('H:i', $ev['s']), 'timeEnd' => date('H:i', $ev['e'])]);
+    }
+
+    /** Angaben für das Formular in der Kachel. @param array<string,bool> $refs */
+    private function GoogleDetails(array $refs): array
+    {
+        $r = [];
+        if ($refs) {
+            foreach ($this->Sources() as $key => $source) {
+                foreach ($source['busy'] ? [] : $this->Cache()['cals'][$key]['ev'] ?? [] as $ev) {
+                    if (isset($ev['x'], $refs[$ev['x']])) {
+                        $r[$ev['x']] = ['link' => $ev['h'] ?? '', 'series' => isset($ev['r'])] + (isset($ev['w']) ? ['why' => $ev['w']] : self::GoogleFields($ev));
+                    }
+                }
+            }
+        }
+        return $r;
+    }
+
+    /** Legt einen Google-Termin aus der Kachel an, ändert oder löscht ihn. */
+    private function EditGoogle(array $in, string $action): void
+    {
+        if (!$this->ReadPropertyBoolean('TileEdit') || $this->ReadPropertyString('GoogleKey') === '') {
+            throw new Exception('Das Bearbeiten von Google-Terminen ist ausgeschaltet');
+        }
+        $new = $action === 'DeleteGoogle' ? [] : $this->GoogleInput($in);
+        $repeat = (string) ($in['repeat'] ?? '');
+        $until = $repeat !== '' && ($in['until'] ?? '') !== '' ? $this->CheckDate((string) $in['until']) : '';
+        if (!in_array($repeat, Planner::REPEATS, true) || ($until !== '' && $until < $new['from'])) {
+            throw new InvalidArgumentException('Wiederholung ist ungültig');
+        }
+        $lock = 'PKAL_Sync_' . $this->InstanceID;
+        if (!IPS_SemaphoreEnter($lock, 10000)) {
+            throw new Exception('Die Kalender werden gerade abgerufen, bitte gleich noch einmal versuchen');
+        }
+        try {
+            // Nur Kalender und Termine, die das Modul selbst anzeigt, lassen sich ansprechen
+            $sources = array_filter($this->Sources(), static fn (array $s): bool => $s['gid'] !== '' && !$s['busy']);
+            $key = '';
+            $ev = null;
+            if ($action === 'NewGoogle') {
+                foreach (array_keys($sources) as $k) {
+                    if (substr(sha1($k), 0, 16) === ($in['cal'] ?? '')) {
+                        $key = $k;
+                    }
+                }
+            } else {
+                foreach (array_keys($sources) as $k) {
+                    foreach ($this->Cache()['cals'][$k]['ev'] ?? [] as $x) {
+                        if (isset($x['x']) && $x['x'] === ($in['ref'] ?? '')) {
+                            [$key, $ev] = [$k, $x];
+                        }
+                    }
+                }
+            }
+            if ($key === '') {
+                throw new Exception($action === 'NewGoogle' ? 'Der Kalender ist nicht mehr vorhanden' : 'Der Termin ist nicht mehr vorhanden');
+            }
+            try {
+                $google = $this->GoogleClient($sources[$key]['gid']);
+                $series = ($in['scope'] ?? '') === 'all' && isset($ev['r']);
+                // Verglichen wird mit dem Stand, den der Benutzer vor sich hatte
+                $was = [];
+                foreach (['title', 'location', 'from', 'to', 'time', 'timeEnd'] as $name) {
+                    $was[$name] = (string) ($in['was'][$name] ?? '');
+                }
+                match ($action) {
+                    'NewGoogle'    => $google->insert('pkal' . sha1(json_encode([$in['form'] ?? '', $new, $repeat, $until, $this->InstanceID])), $new, $repeat, $until),
+                    'SaveGoogle'   => $google->change($ev['g'], $was, $new, $series),
+                    'DeleteGoogle' => $google->remove($ev['g'], $was, $series)
+                };
+                $this->KeepToken($google);
+            } finally {
+                // Auch nach einem Fehler den Stand von Google zeigen
+                $this->ReloadGoogle($key, $sources[$key]);
+            }
         } finally {
             IPS_SemaphoreLeave($lock);
         }
-        $this->WriteAttributeString('GoogleError', $error);
     }
 
-    private static function EntryHash(array $entry): string
+    /** Prüft die Eingaben aus der Kachel und liefert sie im Format von Google::fromEvent. */
+    private function GoogleInput(array $in): array
     {
-        return sha1(json_encode(array_diff_key($entry, ['g' => 1, 'gcal' => 1, 'gup' => 1, 'ghash' => 1, 'inst' => 1])));
+        $text = static fn (string $name, int $max): string => mb_substr(trim((string) ($in[$name] ?? '')), 0, $max);
+        $new = ['title' => $text('title', 200), 'location' => $text('location', 200), 'from' => $text('from', 10), 'to' => $text('to', 10), 'time' => $text('time', 5), 'timeEnd' => $text('timeEnd', 5)];
+        if ($new['from'] === '' || $new['to'] === '') {
+            throw new InvalidArgumentException('Datum fehlt');
+        }
+        $this->CheckDate($new['from']);
+        $this->CheckDate($new['to']);
+        if ($new['time'] === '') {
+            $new['timeEnd'] = '';
+        } elseif (preg_grep('/^([01]\d|2[0-3]):[0-5]\d$/', [$new['time'], $new['timeEnd']], PREG_GREP_INVERT)) {
+            throw new InvalidArgumentException('Uhrzeit ist ungültig');
+        }
+        if ($new['from'] . $new['time'] > $new['to'] . $new['timeEnd'] || Planner::daysBetween($new['from'], $new['to']) > 731) {
+            throw new InvalidArgumentException('Das Ende liegt vor dem Beginn oder zu weit entfernt');
+        }
+        return $new;
     }
 
-    private function GoogleSend(Google $google): void
+    private function ReloadGoogle(string $key, array $source): void
     {
-        $calendar = trim($this->ReadPropertyString('GoogleCalendar'));
-        $marker = $this->ReadAttributeString('GoogleMarker');
-        foreach (json_decode($this->ReadAttributeString('GoogleDeleted'), true) ?: [] as $id => $x) {
-            if (!$x['done'] && $x['cal'] === $calendar) {
-                $google->delete($id);
-                $this->Tombstone($id, true, $calendar);
-            }
-        }
-        $failed = [];
-        foreach ($this->Entries() as $id => $entry) {
-            $hash = self::EntryHash($entry);
-            $same = ($entry['gcal'] ?? '') === $calendar;
-            if (empty($entry['google']) || (!empty($entry['g']) && $same && ($entry['ghash'] ?? '') === $hash)) {
-                continue;
-            }
-            try {
-                $answer = $google->save($id, $entry, $marker, !empty($entry['g']) && $same);
-            } catch (RuntimeException $e) {
-                // Ein einzelner abgelehnter Eintrag soll die übrigen nicht aufhalten
-                $failed[] = $e;
-                if (count($failed) >= 3) {
-                    break;
-                }
-                continue;
-            }
-            $missing = false;
-            $this->EditEntries(static function (array $list) use ($id, $hash, $answer, $calendar, &$missing): array
-            {
-                if (!isset($list[$id])) {
-                    $missing = true;
-                    return $list;
-                }
-                // Wurde währenddessen weiter geändert, passt der Prüfwert nicht und der nächste Lauf überträgt erneut
-                unset($list[$id]['inst']);
-                $list[$id] = array_merge($list[$id], ['g' => true, 'gcal' => $calendar, 'gup' => (string) ($answer['updated'] ?? ''), 'ghash' => $hash]);
-                return $list;
-            });
-            if ($missing) {
-                $google->delete($id);
-                $this->Tombstone($id, true, $calendar);
-            }
-        }
-        if ($failed) {
-            throw $failed[0];
-        }
-    }
-
-    /** Übernimmt Änderungen und Löschungen, die in Google an unseren Einträgen gemacht wurden. */
-    private function GoogleReceive(Google $google): void
-    {
-        $calendar = trim($this->ReadPropertyString('GoogleCalendar'));
-        $sent = array_filter($this->Entries(), static fn (array $e): bool => !empty($e['google']) && !empty($e['g']) && ($e['gcal'] ?? '') === $calendar && ($e['ghash'] ?? '') === self::EntryHash($e));
-        if (!$sent) {
-            return;
-        }
-        $own = $google->own($this->ReadAttributeString('GoogleMarker'));
         $year = (int) date('Y');
-        foreach ($sent as $id => $entry) {
-            // Fehlt ein Termin in der Liste, entscheidet erst die Einzelabfrage über das Löschen
-            $event = $own[$id] ?? $google->get($id);
-            $new = null;
-            if ($event !== null) {
-                $new = $entry;
-                if (($event['updated'] ?? '') !== ($entry['gup'] ?? '')) {
-                    $new = array_merge($new, Google::fromEvent($event), ['gup' => (string) ($event['updated'] ?? '')]);
-                    $new = Planner::moveAway($entry, $new);
-                    if (empty($event['recurrence'])) {
-                        $new = array_merge($new, ['repeat' => '', 'until' => '']);
-                    }
-                }
-                unset($new['inst']);
-                if (!empty($event['recurrence'])) {
-                    $new = $this->CompareInstances($new, $google->instances($id, mktime(0, 0, 0, 1, 1, $year - 1), mktime(0, 0, 0, 1, 1, $year + 3)), $year);
-                }
-                $new['ghash'] = self::EntryHash($new);
-                if ($new === $entry) {
-                    continue;
-                }
-            }
-            $before = self::EntryHash($entry);
-            $this->EditEntries(function (array $list) use ($id, $new, $before, $calendar): array
-            {
-                if (!isset($list[$id]) || self::EntryHash($list[$id]) !== $before) {
-                    return $list; // inzwischen in der Kachel geändert
-                }
-                if ($new === null) {
-                    unset($list[$id]);
-                    $this->Tombstone($id, true, $calendar);
-                } else {
-                    $list[$id] = $new;
-                }
-                return $list;
-            });
+        try {
+            [$events] = $this->GoogleEvents($key, $source, mktime(0, 0, 0, 1, 1, $year - 1), mktime(0, 0, 0, 1, 1, $year + 3), true);
+        } catch (Throwable $e) {
+            $events = null;
         }
-    }
-
-    /** Speichert die einzelnen Termine einer Serie nur, wenn sie von der einfachen Wiederholung abweichen. */
-    private function CompareInstances(array $entry, array $instances, int $year): array
-    {
-        $list = array_map(static fn (array $i): array => [$i['from'], $i['to'], $i['time'], $i['timeEnd'], $i['title'], $i['location']], $instances);
-        $span = Planner::daysBetween($entry['from'], $entry['to']);
-        $from = ($year - 1) . '-01-01';
-        $to = ($year + 2) . '-12-31';
-        $expected = [];
-        foreach (Planner::occurrences($entry['from'], $entry['to'], $entry['repeat'], $entry['until'], $from, $to) as $d) {
-            $expected[] = [$d, Holidays::addDays($d, $span), $entry['time'], $entry['timeEnd'], $entry['title'], $entry['location']];
+        if ($events !== null) {
+            $cache = $this->Cache();
+            $cache['cals'][$key] = ['ts' => time(), 'ev' => $events, 'err' => '', 'note' => '', 'api' => true];
+            $this->StoreCache($cache);
         }
-        // Am Rand des Zeitraums zählen Google und Modul angeschnittene Termine unterschiedlich
-        $inner = static fn (array $x): bool => $x[0] > $from && $x[1] < $to;
-        if (array_values(array_filter($list, $inner)) !== array_values(array_filter($expected, $inner))) {
-            $entry['inst'] = $list;
-        }
-        return $entry;
+        $this->Update();
     }
 
     // --- Erinnerungen --------------------------------------------------------------------------
@@ -1639,6 +1666,7 @@ class KalenderPlus extends IPSModuleStrict
                 $r[($field === 'URL' ? 'u' : 'f') . sha1($data)] = [
                     'name'  => (string) ($row['Name'] ?? ''),
                     'file'  => $field === 'Data',
+                    'gid'   => $field === 'URL' ? Google::calendarId($data) : '',
                     'data'  => $data,
                     // Fehlt eine Freigabe, gilt sie als nicht erteilt
                     'insecure' => (bool) ($row['Insecure'] ?? false),
@@ -1817,16 +1845,16 @@ class KalenderPlus extends IPSModuleStrict
         }
         foreach ($this->Sources() as $key => $source) {
             $line = $row($source['name'], $cache['cals'][$key] ?? []);
+            if ($line['State'] === 'OK' && !empty($cache['cals'][$key]['api'])) {
+                $line['State'] = 'OK, Termine änderbar';
+            } elseif ($line['State'] === 'OK' && ($cache['cals'][$key]['note'] ?? '') !== '') {
+                $line['State'] = 'Wird nur gelesen. ' . $cache['cals'][$key]['note'];
+            }
             if (!$source['file'] && $source['insecure'] && self::IsPlainHttp($source['data']) && $line['rowColor'] === '') {
                 $line['State'] .= ', aber unverschlüsselt. Bitte auf https:// umstellen';
                 $line['rowColor'] = '#FFE9A8';
             }
             $r[] = $line;
-        }
-        if ($this->ReadPropertyBoolean('GoogleEnabled')) {
-            $written = array_filter($this->Entries(), static fn (array $e): bool => !empty($e['g']));
-            $error = $this->ReadAttributeString('GoogleError');
-            $r[] = ['Name' => 'Schreiben nach Google', 'Count' => count($written), 'Time' => '-', 'State' => $error === '' ? 'OK' : $error, 'rowColor' => $error === '' ? '' : '#FFC0C0'];
         }
         return array_map(static function (array $x): array
         {

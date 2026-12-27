@@ -382,6 +382,233 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertContains('22:00', array_column($e, 'time'));
     }
 
+    private static function Timed(string $id, string $title, string $from, string $to, array $more = []): array
+    {
+        return ['id' => $id, 'summary' => $title, 'organizer' => ['self' => true], 'htmlLink' => 'https://www.google.com/calendar/event?eid=' . $id,
+            'start' => ['dateTime' => date(DATE_RFC3339, strtotime($from)), 'timeZone' => 'Europe/Berlin'], 'end' => ['dateTime' => date(DATE_RFC3339, strtotime($to)), 'timeZone' => 'Europe/Berlin']] + $more;
+    }
+
+    /** Startet die Google-Nachbildung mit den angegebenen Kalendern und führt den Test aus. */
+    private function WithGoogle(array $cals, callable $test): void
+    {
+        $dir = sys_get_temp_dir() . '/pkalg' . getmypid();
+        mkdir($dir);
+        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        openssl_pkey_export($key, $pem);
+        file_put_contents("$dir/pub", openssl_pkey_get_details($key)['key']);
+        file_put_contents("$dir/db", json_encode(['cals' => $cals, 'log' => []]));
+        $port = random_int(20000, 40000);
+        $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/fixtures/google.php'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, null, ['MOCK_FILE' => "$dir/db", 'MOCK_PUB' => "$dir/pub"]);
+        usleep(400000);
+        [$api, $auth] = [Google::$api, Google::$auth];
+        Google::$api = "http://127.0.0.1:$port/cal/";
+        Google::$auth = "http://127.0.0.1:$port/token";
+        $db = static function (?callable $change = null) use ($dir): array
+        {
+            $x = json_decode(file_get_contents("$dir/db"), true);
+            if ($change) {
+                $change($x);
+                file_put_contents("$dir/db", json_encode($x));
+            }
+            return $x;
+        };
+        try {
+            IPS_SetProperty($this->id, 'SchoolDE', false);
+            IPS_SetProperty($this->id, 'GoogleKey', base64_encode(json_encode(['type' => 'service_account', 'client_email' => 'symcon@test.iam.gserviceaccount.com', 'private_key' => $pem])));
+            // Fehlt die Freigabe, liest das Modul die iCal-Adresse. Im Test liegt sie im Zwischenspeicher eines vorherigen Abrufs
+            IPS_SetProperty($this->id, 'Calendars', json_encode(array_map(static fn (string $id, array $c): array => ['Active' => true, 'Name' => $c['name'], 'Category' => 'event', 'Color' => 1, 'Busy' => $c['busy'] ?? false,
+                'URL' => 'https://calendar.google.com/calendar/ical/' . rawurlencode($id) . '/private-0/basic.ics'], array_keys($cals), $cals)));
+            IPS_ApplyChanges($this->id);
+            $test($db, $dir);
+        } finally {
+            [Google::$api, Google::$auth] = [$api, $auth];
+            proc_terminate($p);
+            array_map('unlink', glob("$dir/*"));
+            rmdir($dir);
+        }
+    }
+
+    /** Einträge eines Tages, so wie sie die Kachel bekommt: Titel => [Eintrag, Angaben aus Google] */
+    private function Tile(string $date): array
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $m = json_decode(json_encode((new ReflectionMethod($module, 'MonthPayload'))->invoke($module, substr($date, 0, 7))), true);
+        $r = ['cals' => $m['cals']];
+        foreach ($m['days'] as $day) {
+            foreach ($day['d'] === $date ? $day['e'] : [] as $e) {
+                $r[$e['t']] = [$e, $m['ext'][$e['x'] ?? ''] ?? null];
+            }
+        }
+        return $r;
+    }
+
+    /** Führt eine Aktion der Kachel aus. Liefert die Fehlermeldung oder einen leeren Text. */
+    private function Google(string $action, array $in): string
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        try {
+            (new ReflectionMethod($module, 'EditGoogle'))->invoke($module, $in, $action);
+        } catch (Throwable $e) {
+            return $e->getMessage();
+        }
+        return '';
+    }
+
+    private function Change(string $date, string $title, array $new, string $scope = 'one'): string
+    {
+        [$e, $ext] = $this->Tile($date)[$title];
+        $was = array_diff_key($ext, ['series' => 1, 'link' => 1]);
+        return $this->Google('SaveGoogle', ['ref' => $e['x'], 'was' => $was, 'scope' => $scope] + $new + $was);
+    }
+
+    public function testGoogleEditing(): void
+    {
+        $guest = ['attendees' => [['email' => 'a', 'self' => true], ['email' => 'b']]];
+        $cals = [
+            'eins@group.calendar.google.com' => ['name' => 'Privat', 'role' => 'writer', 'events' => [
+                'arzt'     => self::Timed('arzt', 'Zahnarzt', '2027-06-10 10:00', '2027-06-10 11:00', ['location' => 'Praxis']),
+                'gast'     => self::Timed('gast', 'Essen', '2027-06-10 19:00', '2027-06-10 21:00', $guest),
+                'fremd'    => ['organizer' => ['email' => 'x']] + self::Timed('fremd', 'Einladung', '2027-06-10 12:00', '2027-06-10 13:00'),
+                'training' => self::Timed('training', 'Training', '2027-09-06 18:00', '2027-09-06 19:30', ['recurrence' => ['RRULE:FREQ=WEEKLY;UNTIL=20271108T170000Z']]),
+                'reise'    => ['id' => 'reise', 'summary' => 'Reise', 'start' => ['date' => '2027-07-01'], 'end' => ['date' => '2027-07-04']]
+            ]],
+            'zwei@group.calendar.google.com' => ['name' => 'Arbeit', 'role' => 'owner', 'busy' => true, 'events' => ['geheim' => self::Timed('geheim', 'Geheimes', '2027-06-10 08:00', '2027-06-10 09:00', ['location' => 'Ort'])]],
+            'drei@group.calendar.google.com' => ['name' => 'Verein', 'role' => 'writer', 'events' => ['sitzung' => self::Timed('sitzung', 'Sitzung', '2027-06-10 20:00', '2027-06-10 21:00')]]
+        ];
+        $this->WithGoogle($cals, function (callable $db): void
+        {
+            $eins = 'eins@group.calendar.google.com';
+            $this->assertTrue(PKAL_Synchronize($this->id));
+            $this->expectOutputRegex('/Privat: Termine sind änderbar.*Verein: Termine sind änderbar/s');
+            $this->assertTrue(PKAL_TestGoogle($this->id));
+
+            $day = $this->Tile('2027-06-10');
+            $this->assertSame(['Privat', 'Verein'], array_column($day['cals'], 'name'));
+            $this->assertSame(['title' => 'Zahnarzt', 'location' => 'Praxis', 'from' => '2027-06-10', 'to' => '2027-06-10', 'time' => '10:00', 'timeEnd' => '11:00'], array_diff_key($day['Zahnarzt'][1], ['link' => 1, 'series' => 1]));
+            $this->assertStringContainsString('Gästen', $day['Essen'][1]['why']);
+            $this->assertStringContainsString('Einladung', $day['Einladung'][1]['why']);
+            $this->assertArrayNotHasKey('x', $day['Belegt'][0]);
+            $this->assertStringNotContainsString('Geheimes', json_encode($day));
+
+            // Einzelner Termin, es wird nur das Geänderte gesendet und niemand benachrichtigt
+            $this->assertSame('', $this->Change('2027-06-10', 'Zahnarzt', ['time' => '14:00', 'timeEnd' => '15:00']));
+            $log = $db()['log'];
+            $this->assertSame(['start', 'end'], array_keys(end($log)[2]));
+            $this->assertSame('none', end($log)[3]['sendUpdates']);
+            $this->assertSame('14:00–15:00', $this->Tile('2027-06-10')['Zahnarzt'][0]['h']);
+            $this->assertSame('', $this->Change('2027-06-10', 'Zahnarzt', ['title' => 'Arzt', 'location' => '']));
+            $this->assertSame('', $this->Change('2027-06-10', 'Arzt', ['from' => '2027-06-11', 'to' => '2027-06-12', 'time' => '', 'timeEnd' => '']));
+            $this->assertSame(['date' => '2027-06-13'], $db()['cals'][$eins]['events']['arzt']['end']);
+            $this->assertSame('', $this->Change('2027-06-11', 'Arzt', ['to' => '2027-06-11', 'time' => '08:00', 'timeEnd' => '09:00']));
+            $this->assertSame('08:00–09:00', $this->Tile('2027-06-11')['Arzt'][0]['h']);
+            $this->assertSame('', $this->Change('2027-07-01', 'Reise', ['to' => '2027-07-02']));
+
+            // Zweiter Kalender
+            $this->assertSame('', $this->Change('2027-06-10', 'Sitzung', ['title' => 'Vorstand']));
+            $this->assertSame('Vorstand', $db()['cals']['drei@group.calendar.google.com']['events']['sitzung']['summary']);
+
+            // Nur ein Termin der Serie
+            $this->assertSame('', $this->Change('2027-09-13', 'Training', ['from' => '2027-09-14', 'to' => '2027-09-14']));
+            $this->assertArrayNotHasKey('Training', $this->Tile('2027-09-13'));
+            $this->assertArrayHasKey('Training', $this->Tile('2027-09-14'));
+            $this->assertSame('18:00–19:30', $this->Tile('2027-09-20')['Training'][0]['h']);
+
+            // Ganze Serie über die Zeitumstellung, der letzte Termin am 8. November bleibt
+            $this->assertStringContainsString('nur Uhrzeit und Dauer', $this->Change('2027-11-01', 'Training', ['from' => '2027-11-02', 'to' => '2027-11-02'], 'all'));
+            $this->assertSame('', $this->Change('2027-11-01', 'Training', ['time' => '20:00', 'timeEnd' => '21:00'], 'all'));
+            $this->assertSame(['RRULE:FREQ=WEEKLY;UNTIL=20271108T225959Z'], $db()['cals'][$eins]['events']['training']['recurrence']);
+            foreach (['2027-09-06', '2027-10-25', '2027-11-08'] as $d) {
+                $this->assertSame('20:00–21:00', $this->Tile($d)['Training'][0]['h'], $d);
+            }
+
+            // Löschen, einzeln und ganz
+            $delete = function (string $date, string $title, string $scope): string
+            {
+                [$e, $ext] = $this->Tile($date)[$title];
+                return $this->Google('DeleteGoogle', ['ref' => $e['x'], 'was' => $ext, 'scope' => $scope]);
+            };
+            $this->assertSame('', $delete('2027-09-27', 'Training', 'one'));
+            $this->assertArrayNotHasKey('Training', $this->Tile('2027-09-27'));
+            $this->assertArrayHasKey('Training', $this->Tile('2027-10-04'));
+            $this->assertSame('', $delete('2027-10-04', 'Training', 'all'));
+            $this->assertArrayNotHasKey('Training', $this->Tile('2027-10-11'));
+            $this->assertArrayNotHasKey('training', $db()['cals'][$eins]['events']);
+            $this->assertSame('', $delete('2027-07-01', 'Reise', 'one'));
+
+            // In Google inzwischen geändert: nichts überschreiben, danach neuer Stand
+            $db(static function (array &$x) use ($eins): void
+            {
+                $x['cals'][$eins]['events']['arzt']['summary'] = 'Hautarzt';
+            });
+            [$e, $ext] = $this->Tile('2027-06-11')['Arzt'];
+            $this->assertStringContainsString('inzwischen geändert', $this->Google('SaveGoogle', ['ref' => $e['x'], 'was' => $ext, 'title' => 'X'] + $ext));
+            $this->assertArrayHasKey('Hautarzt', $this->Tile('2027-06-11'));
+            $this->assertStringContainsString('inzwischen geändert', $this->Google('DeleteGoogle', ['ref' => $e['x'], 'was' => $ext]));
+
+            // Termine mit Gästen und fremde Kennungen lehnt auch das Modul ab, nicht nur die Kachel
+            $n = count($db()['log']);
+            $this->assertStringContainsString('Gästen', $this->Google('DeleteGoogle', ['ref' => $this->Tile('2027-06-10')['Essen'][0]['x']]));
+            $this->assertStringContainsString('nicht mehr vorhanden', $this->Google('DeleteGoogle', ['ref' => 'arzt']));
+            $this->assertStringContainsString('nicht mehr vorhanden', $this->Google('NewGoogle', ['cal' => substr(sha1('x'), 0, 16), 'title' => 'x', 'from' => '2027-06-01', 'to' => '2027-06-01']));
+            $this->assertStringContainsString('Ende', $this->Google('SaveGoogle', ['ref' => $e['x'], 'title' => 'x', 'from' => '2027-06-02', 'to' => '2027-06-01']));
+            $this->assertStringContainsString('Uhrzeit', $this->Google('SaveGoogle', ['ref' => $e['x'], 'title' => 'x', 'from' => '2027-06-01', 'to' => '2027-06-01', 'time' => '25:00', 'timeEnd' => '26:00']));
+            $this->assertCount($n, $db()['log']);
+
+            // Neue Termine, ein wiederholter Versuch legt nichts doppelt an
+            $new = ['form' => 'a1', 'cal' => $this->Tile('2027-06-10')['cals'][1]['id'], 'title' => 'Chor', 'location' => '', 'from' => '2027-09-06', 'to' => '2027-09-06', 'time' => '18:00', 'timeEnd' => '19:00', 'repeat' => 'week', 'until' => '2027-09-20'];
+            $this->assertSame(['', ''], [$this->Google('NewGoogle', $new), $this->Google('NewGoogle', $new)]);
+            $this->assertCount(2, $db()['cals']['drei@group.calendar.google.com']['events']);
+            $this->assertArrayHasKey('Chor', $this->Tile('2027-09-20'));
+            $this->assertArrayNotHasKey('Chor', $this->Tile('2027-09-27'));
+            $this->assertSame('', $this->Google('NewGoogle', ['form' => 'a2', 'title' => 'Messe', 'from' => '2027-09-07', 'to' => '2027-09-08', 'repeat' => ''] + ['cal' => $new['cal']]));
+            $this->assertArrayHasKey('Messe', $this->Tile('2027-09-08'));
+
+            // Störung bei Google: letzter Stand bleibt sichtbar und änderbar
+            $db(static function (array &$x): void
+            {
+                $x['fail'] = 503;
+            });
+            $this->assertFalse(PKAL_Synchronize($this->id));
+            $this->assertNotNull($this->Tile('2027-06-11')['Hautarzt'][1]);
+            $this->assertStringContainsString('503', $this->Change('2027-06-11', 'Hautarzt', ['title' => 'Y']));
+            $this->assertArrayHasKey('Hautarzt', $this->Tile('2027-06-11'));
+            $db(static function (array &$x): void
+            {
+                $x['fail'] = 0;
+            });
+
+            // Ohne Freigabe zum Bearbeiten in der Kachel geht nichts
+            IPS_SetProperty($this->id, 'TileEdit', false);
+            IPS_ApplyChanges($this->id);
+            $day = $this->Tile('2027-06-11');
+            $this->assertSame([], $day['cals']);
+            $this->assertNull($day['Hautarzt'][1]);
+            $this->assertStringContainsString('ausgeschaltet', $this->Google('DeleteGoogle', ['ref' => $e['x']]));
+        });
+    }
+
+    public function testGoogleWithoutPermission(): void
+    {
+        $url = 'https://calendar.google.com/calendar/ical/test%2Bx%40example.com/private-0/basic.ics';
+        $this->assertSame('test+x@example.com', Google::calendarId($url));
+        $this->assertSame('', Google::calendarId('https://example.com/calendar/ical/x/basic.ics'));
+        $this->assertSame('', Google::account('{"type":"authorized_user"}'));
+        $this->WithGoogle(['nur@group.calendar.google.com' => ['name' => 'Lesen', 'role' => 'reader', 'events' => []]], function (callable $db): void
+        {
+            $this->expectOutputRegex('/Lesen: Nur zum Lesen freigegeben.*Lesen: Noch nicht freigegeben für symcon@test/s');
+            $this->assertFalse(PKAL_TestGoogle($this->id));
+            $this->assertSame([], $this->Tile('2027-06-10')['cals']);
+            $db(static function (array &$x): void
+            {
+                $x['cals'] = [];
+            });
+            $this->assertFalse(PKAL_TestGoogle($this->id));
+            $form = json_encode(json_decode(IPS_GetConfigurationForm($this->id)), JSON_UNESCAPED_UNICODE);
+            $this->assertStringContainsString('frei für: symcon@test.iam.gserviceaccount.com', $form);
+            $this->assertStringNotContainsString('PRIVATE KEY', $form);
+        });
+    }
+
     public function testMigrationFromTileVacations(): void
     {
         IPS_ApplyChanges($this->id);
@@ -391,116 +618,6 @@ class KalenderPlusTest extends TestCaseSymconValidation
         IPS_ApplyChanges($this->id);
         $this->assertTrue(PKAL_IsVacation($this->id, '2027-07-05'));
         $this->assertTrue(PKAL_DeleteEntry($this->id, 'e123456789012'));
-    }
-
-    public function testGoogle(): void
-    {
-        $dir = sys_get_temp_dir() . '/pkalg' . getmypid();
-        mkdir($dir);
-        $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
-        openssl_pkey_export($key, $pem);
-        file_put_contents("$dir/pub", openssl_pkey_get_details($key)['key']);
-        $port = random_int(20000, 40000);
-        $p = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", __DIR__ . '/fixtures/google.php'], [['file', '/dev/null', 'r'], ['file', '/dev/null', 'w'], ['file', '/dev/null', 'w']], $pipes, null, ['MOCK_FILE' => "$dir/db", 'MOCK_PUB' => "$dir/pub"]);
-        usleep(400000);
-        [$api, $auth] = [Google::$api, Google::$auth];
-        Google::$api = "http://127.0.0.1:$port/cal/";
-        Google::$auth = "http://127.0.0.1:$port/token";
-        $db = static fn (): array => json_decode(file_get_contents("$dir/db"), true);
-        $change = static function (callable $f) use ($db, $dir): void
-        {
-            $x = $db();
-            $f($x);
-            file_put_contents("$dir/db", json_encode($x));
-        };
-        $titles = fn (string $d): array => array_column(array_filter(json_decode(PKAL_GetEvents($this->id, $d, $d), true), static fn (array $e): bool => in_array($e['cat'], ['event', 'vacation'], true)), 'title');
-        try {
-            IPS_SetProperty($this->id, 'SchoolDE', false);
-            IPS_SetProperty($this->id, 'GoogleEnabled', true);
-            IPS_SetProperty($this->id, 'GoogleCalendar', 'test+x@example.com');
-            IPS_SetProperty($this->id, 'GoogleKey', base64_encode(json_encode(['type' => 'service_account', 'client_email' => 'symcon@test.iam.gserviceaccount.com', 'private_key' => $pem])));
-            IPS_ApplyChanges($this->id);
-            $this->expectOutputRegex('/Verbindung steht/');
-            $this->assertTrue(PKAL_TestGoogle($this->id));
-
-            // Anlegen
-            $a = PKAL_AddEvent($this->id, 'Zahnarzt', '2027-06-10', '2027-06-10', '10:00', '11:00');
-            $b = PKAL_AddVacation($this->id, 'Phuket', '2027-08-02', '2027-08-13');
-            PKAL_PushGoogle($this->id);
-            $e = $db()['events'];
-            $this->assertSame(['dateTime' => '2027-06-10T10:00:00', 'timeZone' => 'Europe/Berlin'], $e["pkal$a"]['start']);
-            $this->assertSame(['date' => '2027-08-14'], $e["pkal$b"]['end']);
-            $n = count($db()['log']);
-            PKAL_PushGoogle($this->id);
-            $this->assertCount($n, $db()['log'], 'Ohne Änderung keine Anfrage');
-
-            // Dieselben Termine aus dem iCal-Abo erscheinen nicht doppelt
-            $ics = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:pkal$a@google.com\r\nDTSTART:20270610T080000Z\r\nDTEND:20270610T090000Z\r\nSUMMARY:Zahnarzt\r\nEND:VEVENT\r\nEND:VCALENDAR";
-            IPS_SetProperty($this->id, 'Files', json_encode([['Active' => true, 'Name' => 'G', 'Category' => 'event', 'Color' => 1, 'Data' => base64_encode($ics)]]));
-            IPS_ApplyChanges($this->id);
-            $this->assertTrue(PKAL_Synchronize($this->id));
-            $this->assertSame(['Zahnarzt'], $titles('2027-06-10'));
-
-            // Änderung in Google kommt zurück
-            $change(static function (array &$x) use ($a): void
-            {
-                $x['events']["pkal$a"] = array_merge($x['events']["pkal$a"], ['summary' => 'Zahnarzt neu', 'updated' => 'x', 'start' => ['dateTime' => '2027-06-11T12:00:00Z'], 'end' => ['dateTime' => '2027-06-11T13:00:00Z']]);
-            });
-            PKAL_Synchronize($this->id);
-            $this->assertSame([], $titles('2027-06-10'));
-            $this->assertSame(['Zahnarzt neu'], $titles('2027-06-11'));
-            $this->assertStringContainsString('"time":"14:00"', PKAL_GetEvents($this->id, '2027-06-11', '2027-06-11'));
-
-            // Löschen in beide Richtungen
-            $change(static function (array &$x) use ($b): void
-            {
-                $x['events']["pkal$b"]['status'] = 'cancelled';
-            });
-            PKAL_Synchronize($this->id);
-            $this->assertFalse(PKAL_IsVacation($this->id, '2027-08-05'));
-            PKAL_DeleteEntry($this->id, $a);
-            PKAL_PushGoogle($this->id);
-            $this->assertSame('cancelled', $db()['events']["pkal$a"]['status']);
-            $this->assertSame([], $titles('2027-06-10'), 'Das veraltete iCal-Abo zeigt den gelöschten Termin nicht weiter an');
-
-            // Serie mit in Google verschobenem Termin
-            $module = IPS\InstanceManager::getInstanceInterface($this->id);
-            $module->RequestAction('SaveEntry', json_encode(['cat' => 'event', 'title' => 'Chor', 'from' => '2027-09-06', 'to' => '2027-09-06', 'time' => '18:00', 'timeEnd' => '19:00', 'repeat' => 'week', 'until' => '2027-09-20']));
-            $module->RequestAction('SaveEntry', json_encode(['cat' => 'event', 'title' => 'Geheim', 'from' => '2027-09-06', 'to' => '2027-09-06', 'google' => false]));
-            PKAL_PushGoogle($this->id);
-            $series = array_values(array_filter($db()['events'], static fn (array $e): bool => isset($e['recurrence'])));
-            $this->assertSame(['RRULE:FREQ=WEEKLY;UNTIL=20270920T215959Z'], $series[0]['recurrence']);
-            $this->assertNotContains('Geheim', array_column($db()['events'], 'summary'));
-            $one = static fn (string $d): array => ['summary' => 'Chor', 'start' => ['dateTime' => $d . 'T18:00:00+02:00'], 'end' => ['dateTime' => $d . 'T19:00:00+02:00']];
-            $change(static function (array &$x) use ($one): void
-            {
-                $x['instances'] = [$one('2027-09-06'), $one('2027-09-14')];
-            });
-            PKAL_Synchronize($this->id);
-            $this->assertSame([[], ['Chor'], []], [$titles('2027-09-13'), $titles('2027-09-14'), $titles('2027-09-20')]);
-
-            // Fehlendes Schreibrecht: Eintrag bleibt lokal erhalten und wird später übertragen
-            $change(static function (array &$x): void
-            {
-                $x['role'] = 'reader';
-            });
-            $c = PKAL_AddEvent($this->id, 'Später', '2027-10-05', '2027-10-05', '', '');
-            PKAL_PushGoogle($this->id);
-            $this->assertSame(206, IPS_GetInstance($this->id)['InstanceStatus']);
-            $this->assertSame(['Später'], $titles('2027-10-05'));
-            $change(static function (array &$x): void
-            {
-                $x['role'] = 'writer';
-            });
-            PKAL_Synchronize($this->id);
-            $this->assertArrayHasKey("pkal$c", $db()['events']);
-            $this->assertNotSame(206, IPS_GetInstance($this->id)['InstanceStatus']);
-        } finally {
-            [Google::$api, Google::$auth] = [$api, $auth];
-            proc_terminate($p);
-            array_map('unlink', glob("$dir/*"));
-            rmdir($dir);
-        }
     }
 
     private static function calendar(string ...$events): string
@@ -589,10 +706,6 @@ class KalenderPlusTest extends TestCaseSymconValidation
     {
         $e = ['home' => false, 'from' => '2027-07-01', 'to' => '2027-07-21', 'awayFrom' => '2027-07-08', 'awayTo' => '2027-07-14'];
         $this->assertSame(['awayFrom' => '2028-07-08', 'awayTo' => '2028-07-14'], Planner::away($e, '2028-07-01', '2028-07-21'));
-        $move = static fn (string $from, string $to): array => array_intersect_key(Planner::moveAway($e, ['from' => $from, 'to' => $to] + $e), ['home' => 1, 'awayFrom' => 1, 'awayTo' => 1]);
-        $this->assertEquals(['home' => false, 'awayFrom' => '2027-07-10', 'awayTo' => '2027-07-16'], $move('2027-07-03', '2027-07-23'));
-        $this->assertEquals(['home' => false, 'awayFrom' => '2027-07-08', 'awayTo' => ''], $move('2027-07-01', '2027-07-10'));
-        $this->assertEquals(['home' => true, 'awayFrom' => '', 'awayTo' => ''], $move('2027-07-01', '2027-07-05'));
     }
 
     public function testNewInstanceIsStrict(): void
@@ -608,12 +721,17 @@ class KalenderPlusTest extends TestCaseSymconValidation
     public function testMigrationKeepsBehaviour(): void
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);
-        $old = ['configuration' => ['VacationDays' => 28.0,
+        $old = ['configuration' => ['VacationDays' => 28.0, 'GoogleEnabled' => true, 'GoogleKey' => 'geheim', 'GoogleCalendar' => 'x',
             'Calendars' => json_encode([['Name' => 'Alt', 'URL' => 'http://nas.local/a.ics', 'Active' => true, 'Category' => 'vacation_home', 'Presence' => true], ['Name' => 'G', 'URL' => 'https://localhost:1/b.ics', 'Active' => true]]),
             'Vacations' => json_encode([['Name' => 'Alt', 'From' => '01.07.2027', 'To' => '02.07.2027'], ['Name' => 'Zu Hause', 'From' => '01.08.2027', 'To' => '02.08.2027', 'Away' => false]]),
-            'Files' => json_encode([['Name' => 'F', 'Data' => 'x', 'Color' => 5]])], 'attributes' => ['Entries' => '[]']];
+            'Files' => json_encode([['Name' => 'F', 'Data' => 'x', 'Color' => 5]])], 'attributes' => ['Entries' => '[]', 'GoogleMarker' => 'x']];
         $new = json_decode($module->Migrate(json_encode($old)), true);
         $c = json_decode($new['configuration']['Calendars'], true);
+        $this->assertSame('geheim', $new['configuration']['GoogleKey'], 'Benutzter Schlüssel bleibt');
+        $this->assertSame(['GoogleKey'], array_values(preg_grep('/^Google/', array_keys($new['configuration'] + $new['attributes']))));
+        $unused = $old;
+        $unused['configuration']['GoogleEnabled'] = false;
+        $this->assertArrayNotHasKey('GoogleKey', json_decode(IPS\InstanceManager::getInstanceInterface($this->id)->Migrate(json_encode($unused)), true)['configuration']);
         $this->assertSame([true, false, 'vacation'], [$c[0]['Insecure'], $c[0]['Busy'], $c[0]['Category']]);
         $this->assertSame([false, false], [$c[1]['Insecure'], $c[1]['Busy']]);
         $this->assertSame('http://nas.local/a.ics', $c[0]['URL']);

@@ -46,22 +46,6 @@ class Planner
         return $a <= $b ? ['awayFrom' => $a, 'awayTo' => $b] : [];
     }
 
-    /** Hält den Verreist-Zeitraum im Urlaub, wenn dieser in Google verschoben oder gekürzt wurde. */
-    public static function moveAway(array $old, array $new): array
-    {
-        if (($old['awayFrom'] ?? '') === '' && ($old['awayTo'] ?? '') === '') {
-            return $new;
-        }
-        // Verschoben wandert der Zeitraum mit, bei geänderter Länge bleiben die Tage und werden beschnitten
-        $moved = self::daysBetween($old['from'], $old['to']) === self::daysBetween($new['from'], $new['to']) ? self::daysBetween($old['from'], $new['from']) : 0;
-        $a = max($new['from'], Holidays::addDays($old['awayFrom'] ?: $old['from'], $moved));
-        $b = min($new['to'], Holidays::addDays($old['awayTo'] ?: $old['to'], $moved));
-        if ($a > $b) {
-            return ['home' => true, 'awayFrom' => '', 'awayTo' => ''] + $new;
-        }
-        return ['awayFrom' => $a === $new['from'] ? '' : $a, 'awayTo' => $b === $new['to'] ? '' : $b] + $new;
-    }
-
     /**
      * Beginn-Daten eines (wiederholten) Eintrags, die den Zeitraum berühren.
      * Monate ohne den passenden Tag, z. B. den 31., werden ausgelassen.
