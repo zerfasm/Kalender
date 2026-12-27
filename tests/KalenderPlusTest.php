@@ -317,6 +317,29 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertFalse((new ReflectionMethod($module, 'MonthPayload'))->invoke($module, date('Y-m'))['next']);
     }
 
+    public function testNextStartsTomorrow(): void
+    {
+        $rows = static fn (string $name, int $ts): array => ['Name' => $name, 'Date' => date('d.m.', $ts)];
+        IPS_SetProperty($this->id, 'SchoolDE', false);
+        IPS_SetProperty($this->id, 'Birthdays', json_encode([$rows('Heute', time()), $rows('Bald', strtotime('+10 days'))]));
+        $file = self::fileRow('Familie', 'birthday', self::calendar('DTSTART:' . date('Ymd') . "T080000\r\nDTEND:" . date('Ymd') . "T090000\r\nRRULE:FREQ=YEARLY\r\nSUMMARY:Jemand", 'DTSTART;VALUE=DATE:' . date('Ymd', strtotime('+5 days')) . "\r\nSUMMARY:Andere"));
+        IPS_SetProperty($this->id, 'Files', json_encode([['Color' => 0x22AA77] + $file]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        PKAL_AddVacation($this->id, 'Ab heute', date('Y-m-d'), date('Y-m-d', strtotime('+2 days')));
+        PKAL_AddVacation($this->id, 'Später', date('Y-m-d', strtotime('+20 days')), date('Y-m-d', strtotime('+22 days')));
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $up = (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, date('Y-m'))['up'];
+        $this->assertGreaterThan(0, min(array_column($up, 'days')));
+        $titles = array_column($up, 'color', 'title');
+        $this->assertSame([], array_intersect(['Heute', 'Jemand', 'Ab heute'], array_keys($titles)), 'Heutiges steht nur in der Tagesliste');
+        $this->assertSame('#22AA77', $titles['Andere'], 'Farbe des Kalenders');
+        $this->assertArrayHasKey('Bald', $titles);
+        $this->assertArrayHasKey('Später', $titles);
+        // Die Variablen zählen den heutigen Tag weiter mit
+        $this->assertSame(0, GetValue(IPS_GetObjectIDByIdent('NextBirthdayDays', $this->id)));
+    }
+
     public function testVacationAtHome(): void
     {
         $today = date('d.m.Y');
@@ -492,7 +515,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
 
     public function testCalendarSelection(): void
     {
-        $day = date('Y-m-d');
+        $day = date('Y-m-d', strtotime('tomorrow'));
         $file = static fn (string $name, string $title): array => self::fileRow($name, 'vacation', self::calendar('DTSTART;VALUE=DATE:' . str_replace('-', '', $day) . "\r\nSUMMARY:$title"));
         IPS_SetProperty($this->id, 'SchoolDE', false);
         IPS_SetProperty($this->id, 'Files', json_encode([$file('Eins', 'A'), $file('', 'B')]));
@@ -515,7 +538,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertEquals(['A' => 'Eins', 'B' => 'Ohne Namen', 'C' => 'Urlaub', 'D' => 'Eigene Termine'], array_intersect_key($seen, ['A' => 1, 'B' => 1, 'C' => 1, 'D' => 1]));
         // Zu jedem Kalender der nächste Urlaub, damit einer übrig bleibt, wenn andere ausgeblendet sind
         $this->assertEqualsCanonicalizing(['A', 'B', 'C'], array_column(array_filter($m['up'], static fn (array $u): bool => $u['of'] === 'vacation'), 'title'));
-        $year = json_decode(json_encode((new ReflectionMethod($module, 'YearPayload'))->invoke($module, (int) date('Y'))), true);
+        $year = json_decode(json_encode((new ReflectionMethod($module, 'YearPayload'))->invoke($module, (int) substr($day, 0, 4))), true);
         $this->assertContains(['vacation', array_search('Eins', $names, true), 'A'], $year['days'][$day]['e']);
     }
 

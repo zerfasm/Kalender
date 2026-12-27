@@ -217,13 +217,13 @@
       <div class="tabs" id="tabs" role="group" aria-label="Ansicht"></div>
       <div id="none" role="status" hidden>Keine Einträge. Mindestens einen Kalender anhaken.</div>
       <div class="stats" id="stats"></div>
-      <section id="next3" aria-label="Als Nächstes" hidden><button type="button" aria-expanded="true">Als Nächstes</button><div class="cards"></div></section>
+      <section id="next3" aria-label="Freie Tage" hidden><button type="button" aria-expanded="true">Freie Tage</button><div class="cards"></div></section>
     </div>
     <div id="view"></div>
     <aside>
       <div id="detail" class="pick"></div>
       <div id="edit" class="pick"></div>
-      <div class="next"><h2 id="uphead">Als Nächstes</h2><ul id="up"></ul></div>
+      <div class="next"><h2>Als Nächstes</h2><ul id="up"></ul></div>
     </aside>
   </div>
   <div class="mini" id="mini"></div>
@@ -414,7 +414,7 @@
     count();
   }
 
-  /** Klappt den Bereich "Als Nächstes" auf schmalen Geräten ein. */
+  /** Klappt den Bereich "Freie Tage" auf schmalen Geräten ein. */
   function fold(shut) {
     $('next3').classList.toggle('shut', shut);
     $('next3').firstChild.setAttribute('aria-expanded', shut ? 'false' : 'true');
@@ -1065,7 +1065,7 @@
       ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why],
       ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant']].forEach(function (x) {
       if (!x[3] && x[1] && !shown(x[1])) return;
-      var card = colour(el('button', 'card'), { c: x[2] });
+      var card = colour(el('button', 'card'), { c: x[2], f: x[3] && x[3].color });
       card.type = 'button';
       card.appendChild(el('span', 'k', x[0]));
       if (x[3]) card.appendChild(el('span', 'w', inDays(x[3].days)));
@@ -1085,10 +1085,9 @@
     var ul = $('up');
     ul.replaceChildren();
     next3(m);
-    $('uphead').textContent = m.next ? 'Außerdem' : 'Als Nächstes';
     m.up.forEach(function (u) {
       if (m.next && ['holiday_de', 'holiday_th', 'vacation'].indexOf(u.of) >= 0) return; // steht in den Karten
-      var li = item({ c: u.cat, t: u.title, h: inDays(u.days) });
+      var li = item({ c: u.cat, f: u.color, t: u.title, h: inDays(u.days) });
       li.querySelector('.sub') && (li.querySelector('.sub').textContent = german(u.date));
       ul.appendChild(li);
     });

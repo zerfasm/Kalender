@@ -632,7 +632,8 @@ class KalenderPlus extends IPSModuleStrict
             $days[] = ['d' => $date, 'w' => (int) date('W', $ts), 'n' => (int) date('z', $ts) + 1, 'a' => $this->IsWork($date, $day), 'e' => $entries];
         }
         $stats = $this->MonthStats((int) substr($month, 0, 4), (int) substr($month, 5, 2));
-        $ahead = $this->DayMap($today, Holidays::addDays($today, 400));
+        // Heutiges steht schon in der Tagesliste, hier geht es erst morgen los
+        $ahead = $this->DayMap(Holidays::addDays($today, 1), Holidays::addDays($today, 400));
         $up = [];
         $groups = $this->Groups();
         $ids = array_column($groups, 'id');
@@ -1046,13 +1047,13 @@ class KalenderPlus extends IPSModuleStrict
                 foreach ($day[$cat] ?? [] as $e) {
                     if ($e['start'] === $date && ($group === '' || self::Group($e) === $group)) {
                         $titles[] = $e['title'];
-                        $first ??= $cat;
+                        $first ??= $e;
                     }
                 }
             }
             if ($titles) {
                 $days = (int) round((strtotime($date . ' 12:00') - strtotime($today . ' 12:00')) / 86400);
-                return ['cat' => $first, 'title' => implode(', ', array_unique($titles)), 'date' => $date, 'days' => $days];
+                return ['cat' => $first['cat'], 'color' => $first['color'] ?? null, 'title' => implode(', ', array_unique($titles)), 'date' => $date, 'days' => $days];
             }
         }
         return null;

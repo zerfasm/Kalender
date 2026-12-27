@@ -50,7 +50,7 @@
         {
             "type": "CheckBox",
             "name": "ShowNext",
-            "caption": "Bereich \"Als Nächstes\" mit Feiertag, Brückentag und Urlaub über dem Kalender anzeigen"
+            "caption": "Bereich \"Freie Tage\" mit Feiertag, Brückentag und Urlaub über dem Kalender anzeigen"
         },
         {
             "type": "Select",
