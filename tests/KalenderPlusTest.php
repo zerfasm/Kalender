@@ -108,39 +108,25 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame(202, IPS_GetInstance($this->id)['InstanceStatus']);
     }
 
-    public function testPresence(): void
+    public function testAwayVariable(): void
     {
-        $var = IPS_CreateVariable(0);
-        SetValue($var, true);
-        $today = date('d.m.Y');
-        IPS_SetProperty($this->id, 'PresenceEnabled', true);
-        IPS_SetProperty($this->id, 'PresenceVariable', $var);
+        $away = fn (): bool => GetValue(IPS_GetObjectIDByIdent('Away', $this->id));
+        $today = date('Y-m-d');
         IPS_ApplyChanges($this->id);
-        $this->assertTrue(GetValue($var));
-        IPS_SetProperty($this->id, 'Vacations', json_encode([['Name' => 'Urlaub', 'From' => $today, 'To' => $today]]));
-        IPS_ApplyChanges($this->id);
-        $this->assertFalse(GetValue($var), 'Im Urlaub nicht anwesend');
-        SetValue($var, true);
-        PKAL_Update($this->id);
-        $this->assertTrue(GetValue($var), 'Manuelle Änderung bleibt bestehen');
-        SetValue($var, false);
-        IPS_SetProperty($this->id, 'Vacations', '[]');
-        IPS_ApplyChanges($this->id);
-        $this->assertTrue(GetValue($var), 'Nach dem Urlaub wieder anwesend');
-
-        // Umgekehrte Logik für Abwesenheitsvariablen
-        IPS_SetProperty($this->id, 'PresenceValue', 1);
-        IPS_SetProperty($this->id, 'PresenceReset', false);
-        IPS_ApplyChanges($this->id);
-        SetValue($var, false);
-        $v = PKAL_AddVacation($this->id, '', date('Y-m-d'), date('Y-m-d'));
-        $this->assertTrue(GetValue($var));
-        $this->assertTrue(PKAL_DeleteVacation($this->id, $v));
-        $this->assertTrue(GetValue($var), 'Ohne Zurücksetzen bleibt der Wert');
-
-        IPS_SetProperty($this->id, 'PresenceVariable', 0);
-        IPS_ApplyChanges($this->id);
-        $this->assertSame(203, IPS_GetInstance($this->id)['InstanceStatus']);
+        $this->assertFalse($away());
+        $id = PKAL_AddVacation($this->id, 'Reise', $today, $today);
+        $this->assertTrue($away());
+        $this->assertTrue(json_decode(PKAL_GetDayInfo($this->id, ''), true)['away']);
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $module->RequestAction('SaveEntry', json_encode(['id' => $id, 'cat' => 'vacation', 'title' => 'Reise', 'from' => $today, 'to' => $today, 'home' => true]));
+        $this->assertFalse($away(), 'Zu Hause');
+        $module->RequestAction('SaveEntry', json_encode(['id' => $id, 'cat' => 'vacation', 'title' => 'Reise', 'from' => $today, 'to' => $today, 'home' => false]));
+        $this->assertTrue($away());
+        PKAL_DeleteEntry($this->id, $id);
+        $this->assertFalse($away(), 'Nach dem Urlaub');
+        $tomorrow = date('Y-m-d', strtotime('tomorrow'));
+        PKAL_AddVacation($this->id, 'Später', $tomorrow, $tomorrow);
+        $this->assertFalse($away(), 'Erst ab dem ersten Urlaubstag');
     }
 
     public function testTile(): void
@@ -297,19 +283,14 @@ class KalenderPlusTest extends TestCaseSymconValidation
 
     public function testVacationAtHome(): void
     {
-        $var = IPS_CreateVariable(0);
-        SetValue($var, true);
         $today = date('d.m.Y');
-        IPS_SetProperty($this->id, 'PresenceEnabled', true);
-        IPS_SetProperty($this->id, 'PresenceVariable', $var);
         IPS_SetProperty($this->id, 'Vacations', json_encode([['Name' => 'Balkon', 'From' => $today, 'To' => $today, 'Away' => false]]));
         IPS_ApplyChanges($this->id);
-        $this->assertTrue(GetValue($var), 'Zu Hause bleibt anwesend');
         $this->assertTrue(PKAL_IsVacation($this->id, ''));
         $this->assertFalse(GetValue(IPS_GetObjectIDByIdent('Away', $this->id)));
         IPS_SetProperty($this->id, 'Vacations', json_encode([['Name' => 'Alt', 'From' => $today, 'To' => $today]]));
         IPS_ApplyChanges($this->id);
-        $this->assertFalse(GetValue($var), 'Einträge aus älteren Versionen gelten als verreist');
+        $this->assertTrue(GetValue(IPS_GetObjectIDByIdent('Away', $this->id)), 'Einträge aus älteren Versionen gelten als verreist');
     }
 
     public function testReminders(): void
@@ -547,10 +528,9 @@ class KalenderPlusTest extends TestCaseSymconValidation
         return array_column(json_decode(IPS_GetConfigurationForm($this->id), true)['elements'], null, 'name')[$name];
     }
 
-    public function testPresenceNeedsPermissionPerCalendar(): void
+    public function testAwayNeedsPermissionPerCalendar(): void
     {
-        $var = IPS_CreateVariable(0);
-        SetValue($var, true);
+        $away = fn (): bool => GetValue(IPS_GetObjectIDByIdent('Away', $this->id));
         $ics = self::calendar('DTSTART;VALUE=DATE:' . date('Ymd') . "\r\nSUMMARY:Geheimreise");
         $set = function (array $more) use ($ics): void
         {
@@ -558,26 +538,19 @@ class KalenderPlusTest extends TestCaseSymconValidation
             IPS_ApplyChanges($this->id);
             PKAL_Synchronize($this->id);
         };
-        IPS_SetProperty($this->id, 'PresenceEnabled', true);
-        IPS_SetProperty($this->id, 'PresenceVariable', $var);
         $set([]);
         $this->assertTrue(PKAL_IsVacation($this->id, ''));
-        $this->assertTrue(GetValue($var), 'Ohne Freigabe schaltet ein Kalender nicht');
-        $set(['Presence' => false]);
-        $this->assertTrue(GetValue($var));
+        $this->assertFalse($away(), 'Ohne Freigabe setzt ein Kalender "Verreist" nicht');
         $set(['Presence' => true]);
-        $this->assertFalse(GetValue($var));
-        $this->assertStringContainsString('Anwesenheit bei Urlaubsbeginn, Kalender "Familie"', $this->log());
+        $this->assertTrue($away());
         $set(['Presence' => false]);
-        $this->assertTrue(GetValue($var));
-        $this->assertStringContainsString('Anwesenheit bei Urlaubsende, Kalender "Familie"', $this->log());
-        $this->assertStringNotContainsString('Geheimreise', $this->log());
+        $this->assertFalse($away());
         foreach (['presence', 'match'] as $internal) {
             $this->assertStringNotContainsString('"' . $internal . '"', PKAL_GetEvents($this->id, '', '') . PKAL_GetDayInfo($this->id, ''));
         }
     }
 
-    public function testNewInstanceIsStrictAndWarns(): void
+    public function testNewInstanceIsStrict(): void
     {
         $id = IPS_CreateInstance(IPS_GetInstance($this->id)['ModuleInfo']['ModuleID']);
         $this->assertFalse(IPS_GetProperty($id, 'TileEdit'));
@@ -585,12 +558,6 @@ class KalenderPlusTest extends TestCaseSymconValidation
         // Beim nächsten Start von Symcon darf eine neue Instanz nicht als alte behandelt werden
         IPS\InstanceManager::migrateInstance($id);
         $this->assertFalse(IPS_GetProperty($id, 'TileEdit'));
-
-        IPS_ApplyChanges($this->id);
-        $this->assertFalse($this->element('PresenceWarning')['visible']);
-        IPS_SetProperty($this->id, 'PresenceEnabled', true);
-        IPS_ApplyChanges($this->id);
-        $this->assertTrue($this->element('PresenceWarning')['visible']);
     }
 
     public function testMigrationKeepsBehaviour(): void

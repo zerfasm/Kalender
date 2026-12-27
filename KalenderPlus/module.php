@@ -16,7 +16,6 @@ class KalenderPlus extends IPSModuleStrict
 {
     private const STATUS_SOURCE = 201;
     private const STATUS_DATE = 202;
-    private const STATUS_PRESENCE = 203;
 
     private const STATUS_RULE = 204;
     private const STATUS_REMINDER = 205;
@@ -45,10 +44,10 @@ class KalenderPlus extends IPSModuleStrict
         foreach (['EnableDE' => true, 'SchoolDE' => true, 'EnableTH' => true, 'SchoolTH' => false, 'ShowSpecial' => true,
             'Work1' => true, 'Work2' => true, 'Work3' => true, 'Work4' => true, 'Work5' => true, 'Work6' => false, 'Work7' => false,
             'FreeDE' => true, 'FreeTH' => false, 'FreeXmas' => false, 'TileEdit' => false,
-            'PresenceEnabled' => false, 'PresenceReset' => true, 'ReminderEnabled' => false, 'RulesEnabled' => false, 'GoogleEnabled' => false] as $name => $default) {
+            'ReminderEnabled' => false, 'RulesEnabled' => false, 'GoogleEnabled' => false] as $name => $default) {
             $this->RegisterPropertyBoolean($name, $default);
         }
-        foreach (['SeasonMode' => 0, 'SyncInterval' => 60, 'PresenceVariable' => 0, 'PresenceValue' => 0] as $name => $default) {
+        foreach (['SeasonMode' => 0, 'SyncInterval' => 60] as $name => $default) {
             $this->RegisterPropertyInteger($name, $default);
         }
         $this->RegisterPropertyFloat('VacationDays', 30);
@@ -66,8 +65,6 @@ class KalenderPlus extends IPSModuleStrict
 
         $this->RegisterAttributeString('Cache', '');
         $this->RegisterAttributeString('TileVacations', '[]');
-        $this->RegisterAttributeString('PresenceState', '');
-        $this->RegisterAttributeString('PresenceSource', '');
         $this->RegisterAttributeInteger('ConfigVersion', 0);
         $this->RegisterAttributeString('Entries', '[]');
         $this->RegisterAttributeString('ReminderSent', '{}');
@@ -132,7 +129,6 @@ class KalenderPlus extends IPSModuleStrict
             $this->UnregisterReference($id);
         }
         $used = array_merge(
-            [$this->ReadPropertyInteger('PresenceVariable')],
             array_column($this->Rows('ReminderTargets'), 'Instance'),
             array_column($this->Rows('Rules'), 'Variable')
         );
@@ -180,9 +176,7 @@ class KalenderPlus extends IPSModuleStrict
         unset($action);
         $plain = array_column(array_filter($this->Sources(), static fn (array $s): bool => !$s['file'] && self::IsPlainHttp($s['data'])), 'name');
         foreach ($form['elements'] as &$element) {
-            if (($element['name'] ?? '') === 'PresenceWarning') {
-                $element['visible'] = $this->ReadPropertyBoolean('PresenceEnabled') && $this->ReadPropertyBoolean('TileEdit');
-            } elseif (($element['name'] ?? '') === 'InsecureWarning' && $plain) {
+            if (($element['name'] ?? '') === 'InsecureWarning' && $plain) {
                 $element['visible'] = true;
                 $element['caption'] .= ' Betroffen: ' . implode(', ', $plain);
             }
@@ -193,7 +187,7 @@ class KalenderPlus extends IPSModuleStrict
 
     // --- Öffentliche Funktionen (PKAL_...) -----------------------------------------------------
 
-    /** Berechnet alle Statusvariablen neu und schaltet bei Bedarf die Anwesenheit. */
+    /** Berechnet alle Statusvariablen neu und führt fällige Erinnerungen und Schaltregeln aus. */
     public function Update(): void
     {
         $this->SetTimerInterval('DayTimer', (strtotime('tomorrow') - time() + 5) * 1000);
@@ -207,8 +201,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->SetValue('Workday', $this->IsWork($today, $day));
         $this->SetValue('WorkdayTomorrow', $this->IsWork(Holidays::addDays($today, 1), $tomorrow));
         $this->SetValue('Vacation', isset($day['vacation']));
-        $away = $this->IsAway($day);
-        $this->SetValue('Away', $away);
+        $this->SetValue('Away', $this->IsAway($today));
         $this->SetValue('VacationName', $this->Titles($day, ['vacation']));
         $this->SetValue('WasteToday', $this->Titles($day, ['waste']));
         $this->SetValue('WasteTomorrow', $this->Titles($tomorrow, ['waste']));
@@ -247,11 +240,8 @@ class KalenderPlus extends IPSModuleStrict
             $this->SetValue($ident . 'Days', $next === null ? -1 : $next['days']);
         }
 
-        $presenceOk = $this->ApplyPresence($this->PresenceSource($today));
         $this->CheckSchedule();
-        if (!$presenceOk) {
-            $this->SetStatus(self::STATUS_PRESENCE);
-        } elseif ($this->HasInvalidDates()) {
+        if ($this->HasInvalidDates()) {
             $this->SetStatus(self::STATUS_DATE);
         } elseif ($this->HasInvalidRules()) {
             $this->SetStatus(self::STATUS_RULE);
@@ -322,7 +312,7 @@ class KalenderPlus extends IPSModuleStrict
             'season'        => Holidays::season($date, $this->ReadPropertyInteger('SeasonMode') === 1, $this->Zone()),
             'workday'       => $work,
             'vacation'      => isset($day['vacation']),
-            'away'          => $this->IsAway($day),
+            'away'          => $this->IsAway($date),
             'schoolHoliday' => isset($day['school']) || isset($day['school_th']),
             'entries'       => array_merge(...array_values($day), ...[[]])
         ], JSON_UNESCAPED_UNICODE);
@@ -510,10 +500,6 @@ class KalenderPlus extends IPSModuleStrict
                     $this->UpdateVisualizationValue(json_encode($this->PlanPayload((int) $m[1]), JSON_UNESCAPED_UNICODE));
                 }
                 break;
-            case 'PresenceWarning':
-                // Nur die Anzeige im geöffneten Formular, sobald dort ein Haken geändert wird
-                $this->UpdateFormField('PresenceWarning', 'visible', (bool) $Value);
-                break;
             case 'SaveEntry':
             case 'DeleteEntry':
                 if (!$this->ReadPropertyBoolean('TileEdit')) {
@@ -677,7 +663,7 @@ class KalenderPlus extends IPSModuleStrict
      * Felder: cat, title, start, end (Y-m-d, einschließlich), optional time, timeEnd, location, color, id, home, source
      *
      * Mit $internal zusätzlich match (echter Titel eines Kalenders, der nur "Belegt" anzeigt) und presence (darf
-     * die Anwesenheit schalten). Diese Angaben dürfen nie angezeigt, gesendet oder ins Protokoll geschrieben werden.
+     * "Verreist" setzen). Diese Angaben dürfen nie angezeigt, gesendet oder ins Protokoll geschrieben werden.
      */
     private function Collect(string $from, string $to, bool $internal = false): array
     {
@@ -862,11 +848,11 @@ class KalenderPlus extends IPSModuleStrict
         return $map;
     }
 
-    /** Verreist, also mindestens ein Urlaub, der nicht zu Hause stattfindet */
-    private function IsAway(array $day): bool
+    /** Verreist: ein Urlaub mit diesem Haken. Aus Kalendern und Dateien nur, wenn sie dafür freigegeben sind. */
+    private function IsAway(string $date): bool
     {
-        foreach ($day['vacation'] ?? [] as $e) {
-            if (empty($e['home'])) {
+        foreach ($this->Collect($date, $date, true) as $e) {
+            if ($e['cat'] === 'vacation' && empty($e['home']) && (!isset($e['source']) || isset($e['presence']))) {
                 return true;
             }
         }
@@ -1534,18 +1520,7 @@ class KalenderPlus extends IPSModuleStrict
             || Planner::minutes($this->ReadPropertyString('ReminderTo')) === null;
     }
 
-    // --- Anwesenheit ---------------------------------------------------------------------------
-
-    /** Woher der Urlaub stammt, der heute die Anwesenheit schalten darf, sonst ein leerer Text */
-    private function PresenceSource(string $today): string
-    {
-        foreach ($this->Collect($today, $today, true) as $e) {
-            if ($e['cat'] === 'vacation' && empty($e['home']) && (!isset($e['source']) || isset($e['presence']))) {
-                return self::SourceName($e);
-            }
-        }
-        return '';
-    }
+    // --- Schalten ------------------------------------------------------------------------------
 
     /** Herkunft eines Eintrags für das Protokoll, bewusst ohne Termintitel */
     private static function SourceName(array $e): string
@@ -1554,34 +1529,6 @@ class KalenderPlus extends IPSModuleStrict
             return 'Kalender "' . $e['source'] . '"';
         }
         return isset($e['id']) ? 'eigener Eintrag (Kachel oder Skript)' : 'Einstellungen des Moduls';
-    }
-
-    /** Schaltet nur beim Wechsel, damit manuelle Änderungen während des Urlaubs bestehen bleiben. */
-    private function ApplyPresence(string $source): bool
-    {
-        $vacation = $source !== '';
-        if (!$this->ReadPropertyBoolean('PresenceEnabled')) {
-            $this->WriteAttributeString('PresenceState', '');
-            return true;
-        }
-        $id = $this->ReadPropertyInteger('PresenceVariable');
-        if ($id <= 0 || !IPS_VariableExists($id) || IPS_GetVariable($id)['VariableType'] !== 0) {
-            return false;
-        }
-        $value = $this->ReadPropertyInteger('PresenceValue') === 1;
-        $state = $this->ReadAttributeString('PresenceState');
-        $active = $id . ':' . (int) $value;
-        if ($vacation && $state !== $active) {
-            if ($this->SwitchVariable($id, $value, 'Anwesenheit bei Urlaubsbeginn, ' . $source)) {
-                $this->WriteAttributeString('PresenceState', $active);
-                $this->WriteAttributeString('PresenceSource', $source);
-            }
-        } elseif (!$vacation && $state !== '') {
-            if ($state !== $active || !$this->ReadPropertyBoolean('PresenceReset') || $this->SwitchVariable($id, !$value, 'Anwesenheit bei Urlaubsende, ' . ($this->ReadAttributeString('PresenceSource') ?: 'Quelle unbekannt'))) {
-                $this->WriteAttributeString('PresenceState', '');
-            }
-        }
-        return true;
     }
 
     /** $reason nennt Anlass und Kalender für das Protokoll, nie den Titel eines Termins. */

@@ -2,14 +2,6 @@
     "elements": [
         {
             "type": "Label",
-            "name": "PresenceWarning",
-            "bold": true,
-            "color": 12582912,
-            "visible": false,
-            "caption": "Achtung: Das Bearbeiten in der Kachel und das Schalten der Anwesenheit sind beide eingeschaltet. Jeder, der die Kachel bedienen darf, kann damit deine Anwesenheit umschalten. Hängen Alarmanlage oder Heizung daran, schalte eines von beiden ab."
-        },
-        {
-            "type": "Label",
             "name": "InsecureWarning",
             "bold": true,
             "color": 12582912,
@@ -272,6 +264,10 @@
             "expanded": false,
             "items": [
                 {
+                    "type": "Label",
+                    "caption": "Während eines Urlaubs mit dem Haken \"Verreist\" steht die Variable \"Verreist heute\" auf true, sonst auf false. Andere Module und Skripte können sie abfragen."
+                },
+                {
                     "type": "List",
                     "name": "Vacations",
                     "caption": "Eigene Ferien von der Arbeit",
@@ -322,8 +318,7 @@
                 {
                     "type": "CheckBox",
                     "name": "TileEdit",
-                    "caption": "Termine, Urlaub, Müllabfuhr und freie Tage dürfen direkt in der Kachel eingetragen, geändert und gelöscht werden",
-                    "onChange": "IPS_RequestAction($id, 'PresenceWarning', $PresenceEnabled && $TileEdit);"
+                    "caption": "Termine, Urlaub, Müllabfuhr und freie Tage dürfen direkt in der Kachel eingetragen, geändert und gelöscht werden"
                 },
                 {
                     "type": "NumberSpinner",
@@ -366,51 +361,6 @@
                             }
                         }
                     ]
-                }
-            ]
-        },
-        {
-            "type": "ExpansionPanel",
-            "caption": "Anwesenheit im Urlaub schalten",
-            "expanded": false,
-            "items": [
-                {
-                    "type": "Label",
-                    "caption": "Das Modul schaltet die Variable nur zu Beginn und am Ende des Urlaubs. Dazwischen kannst du sie frei ändern."
-                },
-                {
-                    "type": "CheckBox",
-                    "name": "PresenceEnabled",
-                    "caption": "Variable bei Urlaub automatisch schalten (nur wenn verreist)",
-                    "onChange": "IPS_RequestAction($id, 'PresenceWarning', $PresenceEnabled && $TileEdit);"
-                },
-                {
-                    "type": "SelectVariable",
-                    "name": "PresenceVariable",
-                    "caption": "Anwesenheitsvariable",
-                    "validVariableTypes": [
-                        0
-                    ]
-                },
-                {
-                    "type": "Select",
-                    "name": "PresenceValue",
-                    "caption": "Wert während des Urlaubs",
-                    "options": [
-                        {
-                            "caption": "false (nicht anwesend)",
-                            "value": 0
-                        },
-                        {
-                            "caption": "true (für Abwesenheitsvariablen)",
-                            "value": 1
-                        }
-                    ]
-                },
-                {
-                    "type": "CheckBox",
-                    "name": "PresenceReset",
-                    "caption": "Nach dem Urlaub wieder auf den Gegenwert setzen"
                 }
             ]
         },
@@ -931,7 +881,7 @@
                 },
                 {
                     "type": "Label",
-                    "caption": "\"Darf Anwesenheit schalten\" wirkt nur bei Kalendern mit Urlaub. \"Nur belegt anzeigen\" ersetzt Titel und Ort überall durch \"Belegt\". \"Unverschlüsselt erlauben\" ist nur für Kalender im eigenen Heimnetz gedacht."
+                    "caption": "\"Darf Verreist setzen\" wirkt nur beim Inhalt \"Urlaub (verreist)\". Ohne den Haken zählt der Urlaub, die Variable \"Verreist heute\" bleibt aber false. \"Nur belegt anzeigen\" ersetzt Titel und Ort überall durch \"Belegt\". \"Unverschlüsselt erlauben\" ist nur für Kalender im eigenen Heimnetz gedacht."
                 },
                 {
                     "type": "List",
@@ -1022,7 +972,7 @@
                         },
                         {
                             "name": "Presence",
-                            "caption": "Darf Anwesenheit schalten",
+                            "caption": "Darf Verreist setzen",
                             "width": "200px",
                             "add": false,
                             "edit": {
@@ -1186,7 +1136,7 @@
                         },
                         {
                             "name": "Presence",
-                            "caption": "Darf Anwesenheit schalten",
+                            "caption": "Darf Verreist setzen",
                             "width": "200px",
                             "add": false,
                             "edit": {
@@ -1270,11 +1220,6 @@
             "code": 202,
             "icon": "error",
             "caption": "Mindestens ein Datum ist ungültig. Bitte als TT.MM.JJJJ eingeben, Ende nicht vor Beginn"
-        },
-        {
-            "code": 203,
-            "icon": "error",
-            "caption": "Die Anwesenheitsvariable fehlt oder ist nicht vom Typ Boolean"
         },
         {
             "code": 204,
