@@ -280,6 +280,43 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertTrue(PKAL_DeleteEntry($this->id, $id));
     }
 
+    public function testNextBridge(): void
+    {
+        IPS_ApplyChanges($this->id);
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $next = static fn (string $today): array => (new ReflectionMethod($module, 'NextBridge'))->invoke($module, $today);
+        $this->assertSame(['date' => '2027-05-07', 'end' => '2027-05-07', 'days' => 6, 'need' => 1, 'total' => 4], $next('2027-05-01'));
+        $this->assertSame(['2027-03-22', '2027-03-25', 4, 10], array_values(array_diff_key($next('2027-01-10'), ['days' => 1])));
+        $this->assertSame('2027-05-28', $next('2027-05-19')['date']); // nach Fronleichnam
+        $this->assertStringStartsWith('2028', $next('2027-12-30')['date'], 'Über den Jahreswechsel');
+        // Schon eingetragener Urlaub ist kein Vorschlag mehr
+        PKAL_AddVacation($this->id, 'Frei', '2027-05-07', '2027-05-07');
+        $this->assertNotContains('2027-05-07', [$next('2027-05-01')['date'], $next('2027-05-07')['date']]);
+
+        // Ohne Wochenende gibt es keinen Brückentag, die Kachel nennt den Grund
+        $get = fn (string $i) => GetValue(IPS_GetObjectIDByIdent($i, $this->id));
+        $this->assertGreaterThanOrEqual(0, $get('NextBridgeDays'));
+        $this->assertMatchesRegularExpression('/\d Urlaubstage? für \d+ freie Tage$/', $get('NextBridge'));
+        IPS_SetProperty($this->id, 'EnableTH', false);
+        IPS_SetProperty($this->id, 'Work6', true);
+        IPS_SetProperty($this->id, 'Work7', true);
+        IPS_ApplyChanges($this->id);
+        $this->assertStringContainsString('Samstag und Sonntag', $next('2027-06-01')['why']);
+    }
+
+    public function testNextVacationLength(): void
+    {
+        IPS_ApplyChanges($this->id);
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $map = (new ReflectionMethod($module, 'DayMap'));
+        PKAL_AddVacation($this->id, 'Reise', '2027-05-03', '2027-05-16');
+        $length = (new ReflectionMethod($module, 'VacationLength'))->invoke($module, $map->invoke($module, '2027-05-03', '2027-05-03'), '2027-05-03', 'vacation');
+        $this->assertSame(['end' => '2027-05-16', 'need' => 9], $length); // zehn Werktage ohne Christi Himmelfahrt
+        IPS_SetProperty($this->id, 'ShowNext', false);
+        IPS_ApplyChanges($this->id);
+        $this->assertFalse((new ReflectionMethod($module, 'MonthPayload'))->invoke($module, date('Y-m'))['next']);
+    }
+
     public function testVacationAtHome(): void
     {
         $today = date('d.m.Y');

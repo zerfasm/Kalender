@@ -48,6 +48,11 @@
             ]
         },
         {
+            "type": "CheckBox",
+            "name": "ShowNext",
+            "caption": "Bereich \"Als Nächstes\" mit Feiertag, Brückentag und Urlaub über dem Kalender anzeigen"
+        },
+        {
             "type": "Select",
             "name": "MarkStyle",
             "caption": "Markierung der Einträge",

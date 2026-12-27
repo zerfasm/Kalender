@@ -83,6 +83,19 @@
   #pick input { width: 18px; height: 18px; flex: none; accent-color: var(--acc); }
   #pick .dot { width: 10px; height: 10px; }
   #pick .foot { justify-content: flex-start; padding-top: 6px; border-top: 1px solid var(--line); }
+  #next3 { flex: 1 0 100%; min-width: 0; }
+  #next3[hidden], [data-mode=plan] #next3 { display: none; }
+  #next3 > button { display: none; width: 100%; height: 30px; padding: 0; background: none; font-weight: 700; text-align: left; }
+  #next3 > button::after { content: "▾"; float: right; color: var(--dim); }
+  #next3.shut > button::after { content: "▸"; }
+  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-content: start; align-items: baseline; height: auto; padding: 6px 10px; text-align: left; border-left: 3px solid var(--c); font-size: 12px; }
+  .card:disabled { cursor: default; }
+  .card:disabled:hover { background: var(--soft); }
+  .card > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .k, .card .w, .card .x { color: var(--dim); font-size: 11px; }
+  .card .t { font-size: 13px; font-weight: 700; }
+  .card .t, .card .x { grid-column: 1 / -1; }
   #none { color: var(--fg); font-weight: 700; flex: 1 0 100%; }
   #none[hidden], [data-mode=plan] #filter { display: none; }
   #filter svg { display: none; width: 18px; height: 18px; vertical-align: middle; }
@@ -161,6 +174,17 @@
   .legend span { display: flex; align-items: center; gap: 5px; }
   @container (max-width: 599px) { .week-grid { display: none; } .week-list { display: block; } .bar .tabs { flex: 1 0 100%; } .tabs button { padding: 0 2px; font-size: 12px; } #filter span { display: none; } #filter svg { display: inline; } #filter { padding: 0 8px; } }
   .mini { display: none; }
+  @container (max-width: 599px) {
+    #next3 > button { display: block; }
+    #next3.shut .cards { display: none; }
+    .cards { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .card { grid-template-columns: 68px minmax(0, 1fr) auto; padding: 4px 8px; }
+    .card .k { grid-column: 1; grid-row: 1; }
+    .card .t { grid-column: 2; grid-row: 1; }
+    .card .w { grid-column: 3; grid-row: 1; }
+    .card .x { grid-column: 2 / -1; }
+  }
+  @container (max-height: 420px) { #next3 { display: none; } }
   @container (min-width: 640px) and (min-height: 420px) {
     .grid { grid-template-rows: 20px repeat(var(--rows, 6), minmax(74px, 1fr)); }
     .chip { display: block; } .dots { display: none; }
@@ -193,12 +217,13 @@
       <div class="tabs" id="tabs" role="group" aria-label="Ansicht"></div>
       <div id="none" role="status" hidden>Keine Einträge. Mindestens einen Kalender anhaken.</div>
       <div class="stats" id="stats"></div>
+      <section id="next3" aria-label="Als Nächstes" hidden><button type="button" aria-expanded="true">Als Nächstes</button><div class="cards"></div></section>
     </div>
     <div id="view"></div>
     <aside>
       <div id="detail" class="pick"></div>
       <div id="edit" class="pick"></div>
-      <div class="next"><h2>Als Nächstes</h2><ul id="up"></ul></div>
+      <div class="next"><h2 id="uphead">Als Nächstes</h2><ul id="up"></ul></div>
     </aside>
   </div>
   <div class="mini" id="mini"></div>
@@ -327,9 +352,9 @@
   function sift(m) {
     if (m.type === 'month') {
       m.days.forEach(function (d) { d.all = d.all || d.e; d.e = d.all.filter(function (e) { return shown(e.g); }); });
-      m.next = m.next || m.up;
+      m.every = m.every || m.up;
       var kinds = {};
-      m.up = m.next.filter(function (u) { if (!shown(u.g) || kinds[u.of]) return false; return kinds[u.of] = true; });
+      m.up = m.every.filter(function (u) { if (!shown(u.g) || kinds[u.of]) return false; return kinds[u.of] = true; });
     } else if (m.type === 'year') {
       Object.keys(m.days).forEach(function (k) {
         var d = m.days[k], list = (d.e || []).filter(function (e) { return shown(e[1]); });
@@ -387,6 +412,12 @@
     });
     box.appendChild(foot);
     count();
+  }
+
+  /** Klappt den Bereich "Als Nächstes" auf schmalen Geräten ein. */
+  function fold(shut) {
+    $('next3').classList.toggle('shut', shut);
+    $('next3').firstChild.setAttribute('aria-expanded', shut ? 'false' : 'true');
   }
 
   function togglePick(open) {
@@ -1022,10 +1053,41 @@
     return form;
   }
 
+  /** Karten mit dem nächsten Feiertag, Brückentag und Urlaub. Ein Tipp springt zu dem Tag. */
+  function next3(m) {
+    var box = $('next3').querySelector('.cards'), find = function (of) { return m.up.find(function (u) { return u.of === of; }); };
+    var short = function (d) { return weekday(d).slice(0, 2) + ', ' + d.slice(8) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); };
+    var span = function (a, b) { return a === b ? short(a) : a.slice(8) + '.' + a.slice(5, 7) + '.' + (a.slice(0, 4) === b.slice(0, 4) ? '' : a.slice(0, 4)) + ' – ' + b.slice(8) + '.' + b.slice(5, 7) + '.' + b.slice(0, 4); };
+    var need = function (n) { return n + (n === 1 ? ' Urlaubstag' : ' Urlaubstage'); };
+    var de = find('holiday_de'), th = find('holiday_th'), v = find('vacation'), b = m.bridge.date ? m.bridge : null, h = de || th;
+    box.replaceChildren();
+    [['Feiertag', 'holiday', h ? h.cat : 'holiday_de', h, h && h.title + (de ? '' : ' (Thailand)'), h && short(h.date), de && th && 'Thailand: ' + th.title + ', ' + th.date.slice(8) + '.' + th.date.slice(5, 7) + '.', 'Kein Feiertag in Sicht'],
+      ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why],
+      ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant']].forEach(function (x) {
+      if (!x[3] && x[1] && !shown(x[1])) return;
+      var card = colour(el('button', 'card'), { c: x[2] });
+      card.type = 'button';
+      card.appendChild(el('span', 'k', x[0]));
+      if (x[3]) card.appendChild(el('span', 'w', inDays(x[3].days)));
+      card.appendChild(el('span', 't', x[3] ? x[4] : x[7]));
+      if (x[3]) {
+        card.appendChild(el('span', 'x', x[5]));
+        if (x[6]) card.appendChild(el('span', 'x', x[6]));
+        card.addEventListener('click', function () { select(x[3].date, mode === 'year' ? 'day' : undefined); });
+      } else { card.disabled = true; }
+      card.title = [x[4] || x[7], x[5], x[6]].filter(Boolean).join('\n');
+      box.appendChild(card);
+    });
+    $('next3').hidden = !m.next || !groups.some(function (g) { return shown(g.id); });
+  }
+
   function upcoming(m) {
     var ul = $('up');
     ul.replaceChildren();
+    next3(m);
+    $('uphead').textContent = m.next ? 'Außerdem' : 'Als Nächstes';
     m.up.forEach(function (u) {
+      if (m.next && ['holiday_de', 'holiday_th', 'vacation'].indexOf(u.of) >= 0) return; // steht in den Karten
       var li = item({ c: u.cat, t: u.title, h: inDays(u.days) });
       li.querySelector('.sub') && (li.querySelector('.sub').textContent = german(u.date));
       ul.appendChild(li);
@@ -1048,6 +1110,7 @@
     if (m.type === 'init') {
       if (VIEWS.some(function (v) { return v[0] === m.view; })) mode = m.view;
       store = 'kalenderplus-' + m.id;
+      try { if (localStorage.getItem(store + '-zu') === '1') fold(true); } catch (e) { /* ohne Speicher bleibt der Bereich offen */ }
       try { (JSON.parse(localStorage.getItem(store)) || []).forEach(function (id) { hidden[id] = 1; }); } catch (e) { hidden = {}; }
       return;
     }
@@ -1094,6 +1157,11 @@
     if (ev.key !== 'Escape') return;
     if (!$('pick').hidden) { togglePick(false); $('filter').focus(); return; }
     closeWindow();
+  });
+  $('next3').firstChild.addEventListener('click', function () {
+    var shut = !$('next3').classList.contains('shut');
+    fold(shut);
+    try { localStorage.setItem(store + '-zu', shut ? '1' : '0'); } catch (e) { /* gilt dann bis zum Neuladen */ }
   });
   $('filter').addEventListener('click', function () { togglePick($('pick').hidden); });
   document.addEventListener('click', function (ev) { if (!$('pick').contains(ev.target) && !$('filter').contains(ev.target)) togglePick(false); }, true);

@@ -60,6 +60,8 @@ Wer das Modul vorher mit `Installer.php` angelegt hat, muss es einmal umstellen,
 
 Startansicht und Markierung der Einträge (farbiger Strich, farbiger Text, helle Farbfläche, volle Farbfläche oder farbiger Rahmen) stehen ganz oben in der Konfiguration. Die Markierung gilt für Monat, Woche und Tag. Auf schmalen Geräten zeigt der Monat Punkte. Sehr kleine Kacheln zeigen nur den heutigen Tag.
 
+Der Bereich **Als Nächstes** über dem Kalender zeigt den nächsten Feiertag, Brückentag und Urlaub mit Datum und Abstand. Ein Tipp springt zu dem Tag. Auf schmalen Geräten lässt er sich einklappen, abschalten lässt er sich oben in der Konfiguration. Als Brückentag erscheint der nächste Vorschlag aus dem Planer, für den noch kein Urlaub eingetragen ist. Die Variablen „Nächster Brückentag“ und „Tage bis Brückentag“ enthalten dasselbe, bei `-1` gibt es keinen. Sind Samstag und Sonntag unter „Arbeitstage“ angehakt, findet das Modul meist keine Brückentage.
+
 ## Kalender ein- und ausblenden
 
 Der Knopf **Kalender** oben in der Kachel öffnet eine Liste mit einem Kästchen je Kalender. Auch Urlaub, Feiertage, Schulferien, eigene Termine, Geburts- und Todestage sowie Jahreszeiten lassen sich dort ausblenden.

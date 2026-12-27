@@ -56,6 +56,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('GoogleKey', '');
         $this->RegisterPropertyString('State', 'RP');
         $this->RegisterPropertyString('DefaultView', 'month');
+        $this->RegisterPropertyBoolean('ShowNext', true);
         $this->RegisterPropertyString('MarkStyle', 'bar');
         foreach (['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Rules'] as $name) {
             $this->RegisterPropertyString($name, '[]');
@@ -264,6 +265,9 @@ class KalenderPlus extends IPSModuleStrict
             $this->SetValue($ident, $next === null ? '' : $next['title'] . ', ' . $this->German($next['date']));
             $this->SetValue($ident . 'Days', $next === null ? -1 : $next['days']);
         }
+        $bridge = $this->NextBridge($today);
+        $this->SetValue('NextBridge', isset($bridge['date']) ? $this->German($bridge['date']) . ', ' . $bridge['need'] . ($bridge['need'] === 1 ? ' Urlaubstag' : ' Urlaubstage') . ' für ' . $bridge['total'] . ' freie Tage' : '');
+        $this->SetValue('NextBridgeDays', $bridge['days'] ?? -1);
 
         $this->CheckSchedule();
         if ($this->HasInvalidDates()) {
@@ -628,16 +632,17 @@ class KalenderPlus extends IPSModuleStrict
             $days[] = ['d' => $date, 'w' => (int) date('W', $ts), 'n' => (int) date('z', $ts) + 1, 'a' => $this->IsWork($date, $day), 'e' => $entries];
         }
         $stats = $this->MonthStats((int) substr($month, 0, 4), (int) substr($month, 5, 2));
-        $ahead = $this->DayMap($today, Holidays::addDays($today, 180));
+        $ahead = $this->DayMap($today, Holidays::addDays($today, 400));
         $up = [];
         $groups = $this->Groups();
         $ids = array_column($groups, 'id');
-        foreach ([['holiday_de', 'holiday_th', 'holiday_own'], ['school', 'school_th'], ['vacation'], ['birthday'], ['memorial'], ['waste'], ['season']] as $cats) {
+        foreach ([['holiday_de', 'holiday_own'], ['holiday_th'], ['school', 'school_th'], ['vacation'], ['birthday'], ['memorial'], ['waste'], ['season']] as $cats) {
             // Je Kalender der nächste Eintrag, damit die Kachel ausgeblendete überspringen kann
             foreach ($ids as $group) {
                 $next = $this->NextStart($ahead, $today, $cats, $group);
-                if ($next !== null) {
-                    $up[] = $next + ['g' => $group, 'of' => $cats[0]];
+                // Urlaub wird oft lange im Voraus geplant, alles andere nur für das nächste halbe Jahr gezeigt
+                if ($next !== null && ($next['days'] <= 180 || $cats[0] === 'vacation')) {
+                    $up[] = $next + ['g' => $group, 'of' => $cats[0]] + ($cats[0] === 'vacation' ? $this->VacationLength($ahead, $next['date'], $group) : []);
                 }
             }
         }
@@ -652,6 +657,8 @@ class KalenderPlus extends IPSModuleStrict
             'stats'  => $stats,
             'days'   => $days,
             'up'     => $up,
+            'next'   => $this->ReadPropertyBoolean('ShowNext'),
+            'bridge' => $this->NextBridge($today),
             'cals'   => $this->GoogleTargets(),
             'groups' => $groups,
             'ext'    => (object) $this->GoogleDetails($refs),
@@ -967,6 +974,36 @@ class KalenderPlus extends IPSModuleStrict
     }
 
     /** Arbeitstag laut Woche und Feiertagen, ohne eigenen Urlaub */
+    /** Ende und benötigte Urlaubstage des Urlaubs, der an $start beginnt */
+    private function VacationLength(array $map, string $start, string $group): array
+    {
+        $end = $start;
+        foreach ($map[$start]['vacation'] ?? [] as $e) {
+            if ($e['start'] === $start && self::Group($e) === $group) {
+                $end = max($end, $e['end']);
+            }
+        }
+        // Verknüpfte Kalender können beliebig lange Termine enthalten
+        $last = min($end, Holidays::addDays($start, 366));
+        $need = 0;
+        foreach ($this->DayMap($start, $last) as $date => $day) {
+            $need += (int) $this->IsRegularWork($date, $day);
+        }
+        return ['end' => $end, 'need' => $need];
+    }
+
+    /** Nächster Brückentag wie im Planer, sonst der Grund, warum es keinen gibt */
+    private function NextBridge(string $today): array
+    {
+        $year = (int) substr($today, 0, 4);
+        foreach ([$year, $year + 1] as $y) {
+            foreach ($this->Bridges($y, $today) as $b) {
+                return ['date' => $b['from'], 'end' => $b['to'], 'days' => Planner::daysBetween($today, $b['from']), 'need' => $b['need'], 'total' => $b['total']];
+            }
+        }
+        return ['why' => $this->ReadPropertyBoolean('Work6') && $this->ReadPropertyBoolean('Work7') ? 'Samstag und Sonntag sind Arbeitstage' : 'Kein Vorschlag'];
+    }
+
     private function IsRegularWork(string $date, array $day): bool
     {
         if (!$this->ReadPropertyBoolean('Work' . Holidays::weekday($date))) {
@@ -2047,7 +2084,9 @@ class KalenderPlus extends IPSModuleStrict
             ['VacationLeft', 'Resturlaub', 2, $value('umbrella-beach', ' Tage') + ['DIGITS' => 1], $budget],
             ['VacationTaken', 'Urlaub genommen', 2, $value('umbrella-beach', ' Tage') + ['DIGITS' => 1], $budget],
             ['VacationPlanned', 'Urlaub geplant', 2, $value('umbrella-beach', ' Tage') + ['DIGITS' => 1], $budget],
-            ['LastReminder', 'Letzte Erinnerung', 3, $value('bell'), $this->ReadPropertyBoolean('ReminderEnabled')]
+            ['LastReminder', 'Letzte Erinnerung', 3, $value('bell'), $this->ReadPropertyBoolean('ReminderEnabled')],
+            ['NextBridge', 'Nächster Brückentag', 3, $value('bridge'), true],
+            ['NextBridgeDays', 'Tage bis Brückentag', 1, $value('bridge', ' Tage'), true]
         ];
         foreach ($list as $i => [$ident, $name, $type, $presentation, $keep]) {
             $this->MaintainVariable($ident, $name, $type, $presentation, ($i + 1) * 10, $keep);
