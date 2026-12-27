@@ -363,6 +363,96 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame(204, IPS_GetInstance($this->id)['InstanceStatus']);
     }
 
+    public function testRulesIgnoreCalendarsWithoutName(): void
+    {
+        $light = IPS_CreateVariable(0);
+        $rule = static fn (string $source): string => json_encode([['Active' => true, 'Text' => 'homeoffice', 'Category' => 'event', 'Source' => $source, 'Variable' => $light, 'ValueOn' => 'an', 'ValueOff' => 'aus', 'Lead' => 0, 'DayFrom' => '00:00', 'DayTo' => '24:00']]);
+        $file = static fn (string $name, string $uid): array => self::fileRow($name, 'event', self::calendar('DTSTART;VALUE=DATE:' . date('Ymd') . "\r\nSUMMARY:Homeoffice $uid"));
+        $warning = function (array $files): string
+        {
+            IPS_SetProperty($this->id, 'Files', json_encode($files));
+            IPS_ApplyChanges($this->id);
+            PKAL_Synchronize($this->id);
+            $label = array_values(array_filter(json_decode(IPS_GetConfigurationForm($this->id), true)['elements'], static fn (array $e): bool => ($e['name'] ?? '') === 'NameWarning'))[0];
+            $this->assertSame($label['caption'] !== '', $label['visible']);
+            return $label['caption'];
+        };
+        IPS_SetProperty($this->id, 'SchoolDE', false);
+        IPS_SetProperty($this->id, 'RulesEnabled', true);
+        IPS_SetProperty($this->id, 'Rules', $rule(''));
+        foreach (['', ' '] as $name) {
+            $this->assertStringContainsString('keinen Namen', $warning([$file($name, 'a')]));
+            $this->assertFalse(GetValue($light), 'Kalender ohne Namen schaltet nicht');
+        }
+        $id = PKAL_AddEvent($this->id, 'Homeoffice', date('Y-m-d'), date('Y-m-d'), '', '');
+        $this->assertTrue(GetValue($light), 'Eigene Einträge schalten weiter');
+        PKAL_DeleteEntry($this->id, $id);
+        $this->assertFalse(GetValue($light));
+
+        $this->assertStringContainsString('denselben Namen: Arbeit', $warning([$file('Arbeit', 'a'), $file('arbeit ', 'b')]));
+        $this->assertSame('', $warning([$file('Arbeit', 'a'), $file('Privat', 'b')]));
+        $this->assertSame('', $warning([$file('Arbeit', 'a'), ['Active' => false] + $file('Arbeit', 'b')]), 'Abgeschaltete Kalender zählen nicht');
+
+        IPS_SetProperty($this->id, 'Rules', $rule('*'));
+        $warning([$file('', 'a')]);
+        $this->assertTrue(GetValue($light), 'Der Stern lässt weiter alle zu');
+    }
+
+    public function testLimitForVeryLongEvents(): void
+    {
+        IPS_SetProperty($this->id, 'SchoolDE', false);
+        $year = (int) date('Y');
+        [$from, $to] = [strtotime(($year - 1) . '-01-01'), strtotime(($year + 3) . '-01-01')];
+        $long = static fn (int $n, string $type): string => self::calendar(...array_map(static fn (int $i): string => $type === 'day'
+            ? 'DTSTART;VALUE=DATE:' . ($year - 5) . "0101\r\nDTEND;VALUE=DATE:" . ($year + 9) . "0101\r\nSUMMARY:Lang $i"
+            : 'DTSTART:' . ($year - 5) . "0101T100000Z\r\nDTEND:" . ($year + 9) . "0101T100000Z\r\nSUMMARY:Lang $i", range(1, $n)));
+        $load = function (string $ics): bool
+        {
+            IPS_SetProperty($this->id, 'Files', json_encode([self::fileRow('Lang', 'event', $ics)]));
+            IPS_ApplyChanges($this->id);
+            return PKAL_Synchronize($this->id);
+        };
+        // Gewöhnlich: 34 Termine über den ganzen Zeitraum oder 10.000 kurze
+        $this->assertTrue($load($long(34, 'day')));
+        ICS::checkDays(array_fill(0, 10000, ['a' => 0, 's' => $from + 36000, 'e' => $from + 39600]), $from, $to);
+
+        foreach (['day', 'time'] as $type) {
+            $start = microtime(true);
+            $this->assertFalse($load($long(3000, $type)));
+            $this->assertLessThan(4, microtime(true) - $start);
+            $this->assertStringContainsString('Zu viele sehr lange Termine', $this->log());
+            $this->assertSame(201, IPS_GetInstance($this->id)['InstanceStatus']);
+        }
+
+        // Ein zu großer Zwischenspeicher aus einer älteren Version wird beim nächsten Abruf verworfen
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $cache = new ReflectionMethod($module, 'Cache');
+        $x = $cache->invoke($module);
+        $key = array_key_first($x['cals']);
+        $x['cals'][$key]['ev'] = array_fill(0, 3000, ['a' => 1, 's' => $year . '-01-01', 'e' => $year . '-12-31', 't' => 'Alt']);
+        (new ReflectionMethod($module, 'StoreCache'))->invoke($module, $x);
+        $this->assertFalse(PKAL_Synchronize($this->id));
+        $this->assertSame([], $cache->invoke($module)['cals'][$key]['ev']);
+    }
+
+    public function testLimitKeepsLastGoogleEvents(): void
+    {
+        $day = date('Y-m-d');
+        $this->WithGoogle(['eins@group.calendar.google.com' => ['name' => 'Privat', 'role' => 'writer', 'events' => ['a' => self::Timed('a', 'Bleibt', "$day 10:00", "$day 11:00")]]], function (callable $db) use ($day): void
+        {
+            $this->assertTrue(PKAL_Synchronize($this->id));
+            $db(static function (array &$x): void
+            {
+                for ($i = 0; $i < 100; $i++) {
+                    $x['cals']['eins@group.calendar.google.com']['events']["l$i"] = ['id' => "l$i", 'summary' => 'Lang', 'start' => ['date' => '2020-01-01'], 'end' => ['date' => '2040-01-01']];
+                }
+            });
+            $this->assertFalse(PKAL_Synchronize($this->id));
+            $this->assertStringContainsString('Zu viele sehr lange Termine', $this->log());
+            $this->assertSame(['Bleibt'], array_values(array_intersect(['Bleibt', 'Lang'], array_keys($this->Tile($day)))));
+        });
+    }
+
     public function testEntryValidation(): void
     {
         IPS_ApplyChanges($this->id);

@@ -9,6 +9,14 @@
             "caption": "Achtung: Mindestens ein Kalender wird unverschlüsselt abgerufen. Adresse und Termine können unterwegs mitgelesen werden. Stelle die Adresse auf https:// um. Nur im eigenen Heimnetz ist die Ausnahme vertretbar."
         },
         {
+            "type": "Label",
+            "name": "NameWarning",
+            "bold": true,
+            "color": 12582912,
+            "visible": false,
+            "caption": ""
+        },
+        {
             "type": "Select",
             "name": "DefaultView",
             "caption": "Startansicht der Kachel",

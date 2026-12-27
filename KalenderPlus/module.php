@@ -189,6 +189,7 @@ class KalenderPlus extends IPSModuleStrict
         unset($action);
         $account = Google::account((string) base64_decode($this->ReadPropertyString('GoogleKey')));
         $plain = array_column(array_filter($this->Sources(), static fn (array $s): bool => !$s['file'] && self::IsPlainHttp($s['data'])), 'name');
+        $names = $this->NameWarning();
         foreach ($form['elements'] as &$element) {
             foreach ($element['items'] ?? [] as $i => $item) {
                 if (($item['name'] ?? '') === 'GoogleAccount') {
@@ -199,6 +200,10 @@ class KalenderPlus extends IPSModuleStrict
             if (($element['name'] ?? '') === 'InsecureWarning' && $plain) {
                 $element['visible'] = true;
                 $element['caption'] .= ' Betroffen: ' . implode(', ', $plain);
+            }
+            if (($element['name'] ?? '') === 'NameWarning' && $names !== '') {
+                $element['visible'] = true;
+                $element['caption'] = $names;
             }
         }
         unset($element);
@@ -303,11 +308,18 @@ class KalenderPlus extends IPSModuleStrict
                     if (!is_string($data) || !ICS::isCalendar($data)) {
                         throw new RuntimeException('Der Inhalt ist keine iCalendar-Datei');
                     }
-                    $entry['ev'] = ICS::expand($data, $from, $to, $this->Zone());
+                    $events = ICS::expand($data, $from, $to, $this->Zone());
+                    ICS::checkDays($events, $from, $to);
+                    $entry['ev'] = $events;
                     $entry['ts'] = time();
                 } catch (Throwable $e) {
-                    // Die letzten gültigen Termine bleiben erhalten
+                    // Die letzten gültigen Termine bleiben erhalten, außer sie stammen aus einer Version ohne diese Grenze
                     $entry['err'] = $e->getMessage();
+                    try {
+                        ICS::checkDays($entry['ev'], $from, $to);
+                    } catch (RuntimeException) {
+                        $entry['ev'] = [];
+                    }
                     $this->LogMessage('Kalender "' . $source['name'] . '": ' . $e->getMessage(), KL_WARNING);
                 }
                 unset($data);
@@ -1105,6 +1117,7 @@ class KalenderPlus extends IPSModuleStrict
         try {
             $google = $this->GoogleClient($source['gid']);
             $events = $google->events($from, $to);
+            ICS::checkDays($events ?? [], $from, $to);
             $this->KeepToken($google);
         } catch (Throwable $e) {
             // Bei einer kurzen Störung den letzten Stand behalten, statt auf das langsamere iCal-Abo zurückzufallen
@@ -1265,6 +1278,16 @@ class KalenderPlus extends IPSModuleStrict
             'holiday' => str_starts_with($cat, 'holiday_'),
             'school'  => $cat === 'school' || $cat === 'school_th',
             default   => $wanted === $cat
+        };
+    }
+
+    /** Ohne Angabe nur Einträge aus dem Modul. Sie haben im Gegensatz zu denen aus Kalendern kein Feld source. */
+    private static function RuleAllowsSource(string $wanted, array $entry): bool
+    {
+        return match ($wanted) {
+            '*'     => true,
+            ''      => !isset($entry['source']),
+            default => isset($entry['source']) && mb_strtolower($wanted) === mb_strtolower($entry['source'])
         };
     }
 
@@ -1496,7 +1519,7 @@ class KalenderPlus extends IPSModuleStrict
         foreach ($rules as $key => $rule) {
             foreach ($events as $e) {
                 if (!self::CategoryMatches($rule['cat'], $e['cat']) || !self::TextMatches($rule['text'], $e['match'] ?? $e['title'])
-                    || ($rule['source'] !== '*' && mb_strtolower($rule['source']) !== mb_strtolower($e['source'] ?? ''))) {
+                    || !self::RuleAllowsSource($rule['source'], $e)) {
                     continue;
                 }
                 $spans = [];
@@ -1651,6 +1674,22 @@ class KalenderPlus extends IPSModuleStrict
         return count($this->ConfiguredVacations()) !== count($this->Rows('Vacations'))
             || count($this->People('Birthdays')) !== count($this->Rows('Birthdays'))
             || count($this->People('Memorials')) !== count($this->Rows('Memorials'));
+    }
+
+    /** Hinweis, wenn Schaltregeln aktive Kalender nicht am Namen unterscheiden können, sonst ein leerer Text */
+    private function NameWarning(): string
+    {
+        $names = array_map(static fn (array $s): string => trim($s['name']), array_values($this->Sources()));
+        $count = array_count_values(array_map('mb_strtolower', array_filter($names, static fn (string $n): bool => $n !== '')));
+        $double = array_unique(array_filter($names, static fn (string $n): bool => ($count[mb_strtolower($n)] ?? 0) > 1));
+        $r = [];
+        if (in_array('', $names, true)) {
+            $r[] = 'Mindestens ein aktiver Kalender hat keinen Namen. Eine Schaltregel kann ihn nicht gezielt auswählen.';
+        }
+        if ($double) {
+            $r[] = 'Mehrere aktive Kalender haben denselben Namen: ' . implode(', ', $double) . '. Eine Schaltregel kann sie nicht unterscheiden.';
+        }
+        return $r ? implode(' ', $r) . ' Bitte jedem Kalender und jeder .ics-Datei einen eigenen Namen geben.' : '';
     }
 
     /** Aktive Online-Kalender und Dateien */

@@ -21,6 +21,9 @@ class ICS
     private const MAX_RULE = 2000;
     private const MAX_DATES = 5000;
 
+    /** Summe der Tage, die alle Termine eines Kalenders zusammen belegen dürfen */
+    public const MAX_DAYS = 50000;
+
     private const DAYS = ['MO' => 0, 'TU' => 1, 'WE' => 2, 'TH' => 3, 'FR' => 4, 'SA' => 5, 'SU' => 6];
 
     private const WINDOWS_ZONES = [
@@ -53,6 +56,22 @@ class ICS
     {
         if ($this->steps > self::MAX_STEPS || microtime(true) > $this->deadline) {
             throw new \RuntimeException('Zu viele oder zu aufwendige Serientermine. Der Kalender wurde nicht übernommen, die letzten gültigen Termine bleiben');
+        }
+    }
+
+    /** Lehnt Kalender ab, deren Termine zusammen so viele Tage belegen, dass jede Berechnung Symcon aufhalten würde. */
+    public static function checkDays(array $events, int $from, int $to): void
+    {
+        $first = date('Y-m-d', $from);
+        $last = date('Y-m-d', $to);
+        $sum = 0;
+        foreach ($events as $ev) {
+            $start = max($first, $ev['a'] ? $ev['s'] : date('Y-m-d', $ev['s']));
+            $end = min($last, $ev['a'] ? $ev['e'] : date('Y-m-d', max($ev['s'], $ev['e'] - 1)));
+            $sum += $start === $end ? 1 : max(0, (int) round((strtotime($end) - strtotime($start)) / 86400) + 1);
+            if ($sum > self::MAX_DAYS) {
+                throw new \RuntimeException('Zu viele sehr lange Termine. Zusammen belegen sie mehr als ' . number_format(self::MAX_DAYS, 0, ',', '.') . ' Tage. Der Kalender wurde nicht übernommen, die letzten gültigen Termine bleiben');
+            }
         }
     }
 

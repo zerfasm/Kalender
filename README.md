@@ -112,7 +112,7 @@ Die `.ics`-Datei des Entsorgers importieren und als Inhalt **Müllabfuhr** wähl
 
 Eine Regel verbindet einen Text im Titel mit einer Variable, einem Wert zu Beginn und auf Wunsch einem Wert am Ende. Geschaltet wird nur beim Beginn und Ende, dazwischen bleibt eine Bedienung von Hand erhalten.
 
-Unter **Aus Kalender** steht, welcher Kalender schalten darf. Leer sind das nur Einträge, die im Modul angelegt wurden, `*` steht für alle Kalender.
+Unter **Aus Kalender** steht, welcher Kalender schalten darf. Leer sind das nur Einträge, die im Modul angelegt wurden, `*` steht für alle Kalender. Jeder Kalender braucht dafür einen eigenen Namen. Fehlt einer oder ist er doppelt vergeben, weist die Konfiguration oben darauf hin.
 
 ## Urlaub und Variable „Verreist heute“
 
@@ -137,8 +137,8 @@ Für den Resturlaub den Jahresanspruch eintragen. Übertrag oder Sonderurlaub ko
 - **Keine Zugangsdaten auf GitHub:** Die Schlüsseldatei und die privaten iCal-Adressen gehören nur in die Konfiguration der Instanz, niemals in dieses Repository. Ist eine Adresse doch öffentlich geworden, sie bei Google sofort **zurücksetzen**. Einen öffentlich gewordenen Schlüssel sofort in der Google Cloud Console löschen.
 - **Speicherort:** Symcon speichert die Konfiguration samt Schlüssel und Adressen in seiner Einstellungsdatei und damit auch in Backups. Backups deshalb nicht weitergeben.
 - **Fremde Einladungen:** Google kann Einladungen von Unbekannten automatisch in den Kalender eintragen. Kalender, die Geräte schalten, sollten deshalb eigene Kalender ohne Einladungen sein. In Google Kalender lässt sich unter **Termineinstellungen** festlegen, dass nur Einladungen bekannter Absender erscheinen. Alarmanlage und Türschlösser nicht allein von einem Kalender abhängig machen.
-- **Kachel:** Das Bearbeiten in der Kachel ist bei neuen Instanzen ausgeschaltet und lässt sich unter „Urlaub“ einschalten. Danach kann jeder, der die Visualisierung bedienen darf, Einträge und freigegebene Google-Termine ändern oder löschen und damit Regeln auslösen und „Verreist heute“ verändern. Das ist wichtig, wenn Alarmanlage oder Heizung diese Variable auswerten.
-- **Übertragene Daten:** Für die Schulferien wird nur das Bundesland abgefragt. Erinnerungen laufen mit Titel und Uhrzeit über den Push-Dienst von Symcon.
+- **Kachel:** Das Bearbeiten in der Kachel ist bei neuen Instanzen ausgeschaltet und lässt sich unter „Urlaub“ einschalten. Danach kann jeder, der die Visualisierung bedienen darf, Einträge und freigegebene Google-Termine ändern oder löschen und damit Regeln auslösen und „Verreist heute“ verändern. Das ist wichtig, wenn Alarmanlage oder Heizung diese Variable auswerten. **Nach einem Update** von einer älteren Version kann das Bearbeiten noch eingeschaltet sein. Es erlaubt jetzt mehr als früher, mit hinterlegter Schlüsseldatei auch das Ändern und Löschen von Google-Terminen. Bitte den Haken prüfen und ausschalten, wenn er nicht gebraucht wird.
+- **Übertragene Daten:** Für die Schulferien wird nur das Bundesland abgefragt. Erinnerungen laufen mit Titel, Uhrzeit und Ort über den Push-Dienst von Symcon.
 
 ## Arbeitstage
 
@@ -174,7 +174,7 @@ PKAL_TestGoogle($id);                                 // zeigt je Google-Kalende
 - **Thailand:** Die mondabhängigen Feiertage sind für 2024 bis 2027 hinterlegt. Für spätere Jahre werden sie berechnet und mit „(berechnet)“ gekennzeichnet, dann ist ein Tag Abweichung möglich. Zusätzliche Feiertage, die das Kabinett kurzfristig beschließt, sind nur enthalten, soweit hinterlegt. Der Termin der Pflugzeremonie 2027 stand bei Erstellung noch nicht fest und fehlt deshalb.
 - **Thailändische Schulferien** sind die Regeltermine staatlicher Schulen, private und internationale Schulen weichen ab.
 - **Schulferien Deutschland:** [OpenHolidays API](https://www.openholidaysapi.org), Daten unter der Open Database License (ODbL). Für die nordfriesischen Inseln und Berufsschulen in Mecklenburg-Vorpommern gelten teils andere Termine, die das Modul nicht zeigt.
-- Termine werden für das vergangene, das laufende und die zwei folgenden Jahre geladen, höchstens 10.000 je Kalender und 8 MB je Abruf. Enthält ein Kalender außergewöhnlich viele oder aufwendige Serientermine, wird er mit einer Meldung abgelehnt und der letzte gültige Stand bleibt erhalten.
+- Termine werden für das vergangene, das laufende und die zwei folgenden Jahre geladen, höchstens 10.000 je Kalender und 8 MB je Abruf. Enthält ein Kalender außergewöhnlich viele oder aufwendige Serientermine oder belegen seine Termine zusammen mehr als 50.000 Tage, wird er mit einer Meldung abgelehnt und der letzte gültige Stand bleibt erhalten.
 
 ## Tests
 
