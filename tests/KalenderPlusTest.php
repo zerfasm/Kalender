@@ -748,6 +748,9 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $colors = fn (): array => array_column((new ReflectionMethod($module, 'PagePayload'))->invoke($module, 0, 2027)['list'], 'f', 't');
         $c = $colors();
         $this->assertSame(['#2E9E4F', '#8B5A2B', '#111111', '#FACC15', '#A3D65C', '#DC2626', '#2563EB', '#22C7D6', '#C26A00'], array_map(static fn (string $t): string => $c[$t], $titles));
+        $kinds = array_column((new ReflectionMethod($module, 'PagePayload'))->invoke($module, 0, 2027)['list'], 'k', 't');
+        $this->assertSame(['Papier', 'Gelber Sack', 'Geburtstag', 'Todestag'], [$kinds['Altpapier'], $kinds['Gelber Sack'], $kinds['Anna'], $kinds['Hans']], 'Gruppe zum Ausblenden');
+        $this->assertArrayNotHasKey('Altkleider', $kinds);
         $this->assertSame(['#DB2777', '#64748B'], [$c['Anna'], $c['Hans']], 'Ohne das Wort im Titel');
         // Überall sonst bleibt die Farbe des Kalenders
         $month = (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, '2027-06');

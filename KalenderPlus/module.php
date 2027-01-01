@@ -1416,18 +1416,19 @@ class KalenderPlus extends IPSModuleStrict
             if (!is_int($color) || $color < 0 || $color > 0xFFFFFF) {
                 continue;
             }
-            foreach (explode(',', (string) ($row['Text'] ?? '')) as $text) {
-                if (trim($text) !== '') {
-                    $colors[] = [trim($text), sprintf('#%06X', $color)];
-                }
+            $words = array_values(array_filter(array_map('trim', explode(',', (string) ($row['Text'] ?? ''))), static fn (string $text): bool => $text !== ''));
+            foreach ($words as $text) {
+                $colors[] = [$text, sprintf('#%06X', $color), $words[0]];
             }
         }
         foreach ($list as &$e) {
             // Geburts- und Todestage zählen auch ohne das Wort im Titel dazu
             $title = $e['t'] . (['birthday' => ' Geburtstag', 'memorial' => ' Todestag'][$e['c']] ?? '');
-            foreach ($colors as [$text, $color]) {
+            foreach ($colors as [$text, $color, $name]) {
                 if (self::TextMatches($text, $title)) {
                     $e['f'] = $color;
+                    // Nach dem ersten Wort der Zeile fasst die Kachel Einträge zum Ausblenden zusammen
+                    $e['k'] = $name;
                     break;
                 }
             }

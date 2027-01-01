@@ -77,6 +77,8 @@ Je Seite einstellbar:
 - **Karte oben:** zeigt den nächsten Eintrag der Seite unter „Auf einen Blick“
 - **Kalender:** Haken im Bearbeiten-Fenster der Zeile. Zur Wahl stehen alle verknüpften Kalender und Dateien sowie Einträge aus dem Modul wie Geburtstage, Todestage, Urlaub, Feiertage und Schulferien. Neue Kalender erscheinen dort nach „Änderungen übernehmen“
 
+Über der Liste und dem Planer stehen Knöpfe mit Farbpunkt, mit denen sich Einträge dieser Seite ein- und ausblenden lassen: je Abfallart, je Art von Jahrestag oder je Kalender. Sie richten sich nach der Farbliste unten, Einträge ohne passende Zeile stehen unter dem Namen ihres Kalenders oder unter „Andere“. Die Auswahl gilt nur für diese Seite und merkt sich jedes Gerät selbst.
+
 **Farben auf eigenen Seiten** färbt Einträge nach ihrem Titel, in der Liste und im Planer. Steht eines der Wörter im Titel, gilt die Farbe der Zeile. Mehrere Wörter trennst du mit Komma, bei mehreren Treffern zählt die oberste Zeile. Vorbelegt sind die üblichen Abfallarten sowie Geburtstag, Hochzeitstag und Todestag. Geburts- und Todestage werden auch ohne das Wort im Titel erkannt. Alle anderen Ansichten behalten ihre Farben, und ohne passende Zeile gilt auch hier die Farbe des Kalenders.
 
 Wird die Adresse eines Kalenders geändert, muss er auf den Seiten neu angehakt werden.

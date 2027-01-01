@@ -194,6 +194,13 @@
   #own-pages button[aria-pressed=true] { background: var(--acc); color: var(--on-accent-color, #fff); }
   .page-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 2px 0 8px; }
   .page-head div { display: flex; gap: 2px; background: var(--soft); border-radius: 10px; padding: 2px; }
+  #kinds { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+  #kinds button { display: flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font-size: 12.5px; min-width: 0; max-width: 100%; }
+  #kinds button span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #kinds .dot { width: 10px; height: 10px; }
+  #kinds .dot.faint { box-shadow: inset 0 0 0 1.5px var(--dim); }
+  #kinds button[aria-pressed=false] { background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--dim); text-decoration: line-through; }
+  #kinds button[aria-pressed=false] .dot { background: none; box-shadow: inset 0 0 0 1.5px var(--dim); }
   .page-head button { height: 32px; padding: 0 14px; background: none; }
   .page-head button[aria-pressed=true] { background: var(--acc); color: var(--on-accent-color, #fff); }
   .games .kw-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 10px; padding: 4px 0; align-items: start; }
@@ -217,9 +224,9 @@
   .months li .sub { font-size: 11.5px; }
   .months .t > div { display: flex; gap: 6px; align-items: baseline; }
   .months .dot { width: 8px; height: 8px; }
-  /* Farben, die im Hintergrund verschwinden würden, etwa Schwarz im dunklen Design, bekommen einen Rand */
-  .months .dot.faint { box-shadow: 0 0 0 1.5px var(--dim); }
-  .games li.faint { box-shadow: -1.5px 0 0 var(--dim); }
+  /* Farben, die im Hintergrund verschwinden würden, etwa Schwarz im dunklen Design, bekommen innen einen Rand */
+  .months .dot.faint { box-shadow: inset 0 0 0 1.5px var(--dim); }
+  .games li.faint { border-left: 1px solid var(--dim); box-shadow: inset 3px 0 0 var(--c); padding-left: 15px; }
   .mini-month .faint { box-shadow: inset 0 0 0 1px var(--dim); }
   @container (max-width: 1099px) { .months { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (max-width: 799px) { .months { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -309,7 +316,7 @@
   var VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste'], ['plan', 'Planer']];
   var pages = [], page = 0;
   var cache = {}, mode = 'month', today = null, selected = null, adding = null, scrollTo = true, formKey = '', waiting = null, back = null, opened = false;
-  var groups = [], hidden = {}, store = '';
+  var groups = [], hidden = {}, store = '', off = {};
   var $ = function (id) { return document.getElementById(id); };
 
   // Texte aus fremden Kalendern werden ausschließlich als Text eingesetzt, nie als HTML
@@ -358,7 +365,8 @@
       text = [0, 1, 2].map(function (n) { return Math.round(c[n] + (fg[n] - c[n]) * i / 10); });
     }
     return shades[css] = {
-      faint: contrast(c, bg) < 1.4,
+      // Auf hellem Grund bleibt auch Gelb ohne Rand, nur fast Weißes braucht einen
+      faint: contrast(c, bg) < (luminance(bg) < 0.2 ? 1.4 : 1.05),
       text: 'rgb(' + text.slice(0, 3).join(',') + ')',
       solid: contrast(c, [255, 255, 255]) >= contrast(c, [17, 17, 17]) ? '#fff' : '#111'
     };
@@ -1275,8 +1283,57 @@
     box.appendChild(head);
     var list = m.list.filter(function (v) { return shown(v.g); });
     if (m.empty) { box.appendChild(el('p', 'sub', 'Für diese Seite ist noch kein Kalender ausgewählt.')); return box; }
+    var all = kinds(list);
+    // Ein einzelner Knopf hilft nur, wenn er etwas Ausgeblendetes zurückholt
+    if (all.length > 1 || all.some(function (k) { return off[p.title + '|' + k.id]; })) {
+      var bar = el('div');
+      bar.id = 'kinds';
+      bar.setAttribute('role', 'group');
+      bar.setAttribute('aria-label', 'Einträge ein- und ausblenden');
+      all.forEach(function (k, i) {
+        var id = p.title + '|' + k.id, b = el('button');
+        b.type = 'button';
+        b.title = k.name;
+        b.setAttribute('aria-pressed', off[id] ? 'false' : 'true');
+        b.appendChild(colour(el('span', 'dot'), k.v));
+        b.appendChild(el('span', '', k.name));
+        b.addEventListener('click', function () {
+          if (off[id]) { delete off[id]; } else { off[id] = 1; }
+          try { localStorage.setItem(store + '-seiten', JSON.stringify(Object.keys(off))); } catch (e) { /* gilt dann bis zum Neuladen */ }
+          render();
+          var again = $('kinds') && $('kinds').children[i];
+          if (again) again.focus({ preventScroll: true });
+        });
+        bar.appendChild(b);
+      });
+      box.appendChild(bar);
+      var some = list.length;
+      list = list.filter(function (v) { return !off[p.title + '|' + kind(v)]; });
+      if (some && !list.length) { box.appendChild(el('p', 'sub', 'Auf dieser Seite ist alles ausgeblendet.')); return box; }
+    }
     box.appendChild(p.show === 'plan' ? yearPlan(list, selected.slice(0, 4), p.weeks) : pageList(list, p.weeks));
     return box;
+  }
+
+  /** Gruppe zum Ausblenden: die passende Zeile der Farbliste, sonst der Kalender */
+  function kind(v) { return v.k ? 'k:' + v.k : 'g:' + v.g; }
+
+  function kinds(list) {
+    var all = {}, named = {};
+    list.forEach(function (v) {
+      var k = all[kind(v)] = all[kind(v)] || { id: kind(v), v: v, name: v.k, same: true };
+      if (v.t !== k.v.t) k.same = false;
+      if (v.k) named[v.g] = 1;
+    });
+    return Object.keys(all).map(function (id) {
+      var k = all[id], g = groups.find(function (x) { return x.id === k.v.g; });
+      // Bei Müll heißt der Knopf wie die Einträge, also Altpapier statt Papier
+      if (k.v.k) { if (k.same && k.v.c === 'waste') k.name = k.v.t; } else {
+        k.name = (g && g.name) || 'Andere';
+        if (named[k.v.g]) k.name = Object.keys(named).length > 1 ? 'Andere (' + k.name + ')' : 'Andere';
+      }
+      return k;
+    }).sort(function (a, b) { return !!b.v.k - !!a.v.k || a.name.localeCompare(b.name, 'de'); });
   }
 
   var dm = function (d) { return d.slice(8) + '.' + d.slice(5, 7) + '.'; };
@@ -1448,6 +1505,7 @@
       store = 'kalenderplus-' + m.id;
       try { if (localStorage.getItem(store + '-zu') === '1') fold(true); } catch (e) { /* ohne Speicher bleibt der Bereich offen */ }
       try { (JSON.parse(localStorage.getItem(store)) || []).forEach(function (id) { hidden[id] = 1; }); } catch (e) { hidden = {}; }
+      try { (JSON.parse(localStorage.getItem(store + '-seiten')) || []).forEach(function (id) { off[id] = 1; }); } catch (e) { off = {}; }
       return;
     }
     if (m.type === 'refresh') {
