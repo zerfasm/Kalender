@@ -33,8 +33,10 @@ class KalenderPlus extends IPSModuleStrict
 
     /** Stand der Konfiguration, siehe Migrate() */
     private const CONFIG_VERSION = 7;
+    private const KEY_FOLDER = 'kalender-plus';
 
     private ?array $cache = null;
+    private ?array $googleKey = null;
 
     public function Create(): void
     {
@@ -54,6 +56,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('ReminderTo', '22:00');
         $this->RegisterPropertyString('Reminders', json_encode(self::DEFAULT_REMINDERS));
         $this->RegisterPropertyString('GoogleKey', '');
+        $this->RegisterPropertyString('GoogleKeyPath', '');
         $this->RegisterPropertyString('State', 'RP');
         $this->RegisterPropertyString('DefaultView', 'month');
         $this->RegisterPropertyBoolean('ShowNext', true);
@@ -119,8 +122,8 @@ class KalenderPlus extends IPSModuleStrict
             unset($row);
             $data->configuration->$property = json_encode($rows);
         }
-        // Vor 1.8 gab es einen eigenen Schalter. Ein nicht benutzter Schlüssel soll nicht zurückbleiben
-        if (empty($data->configuration->GoogleEnabled)) {
+        // Vor 1.8 gab es einen eigenen Schalter. Ein damals nicht benutzter Schlüssel soll nicht zurückbleiben, spätere nie anfassen
+        if (($data->attributes->ConfigVersion ?? 0) < 7 && empty($data->configuration->GoogleEnabled)) {
             unset($data->configuration->GoogleKey);
         }
         unset($data->configuration->GoogleEnabled, $data->configuration->GoogleCalendar,
@@ -132,12 +135,16 @@ class KalenderPlus extends IPSModuleStrict
     public function ApplyChanges(): void
     {
         parent::ApplyChanges();
+        $this->googleKey = null;
 
         if ($this->ReadAttributeInteger('ConfigVersion') < self::CONFIG_VERSION) {
             $this->WriteAttributeInteger('ConfigVersion', self::CONFIG_VERSION);
         }
 
         $this->RegisterVariables();
+        if ($this->WantsGoogle() && $this->ReadPropertyString('GoogleKeyPath') === '' && !is_dir(self::KeyFolder())) {
+            @mkdir(self::KeyFolder());
+        }
 
         foreach ($this->GetReferenceList() as $id) {
             $this->UnregisterReference($id);
@@ -182,25 +189,32 @@ class KalenderPlus extends IPSModuleStrict
     public function GetConfigurationForm(): string
     {
         $form = json_decode(file_get_contents(__DIR__ . '/form.json'), true);
+        $this->googleKey = null;
         foreach ($form['actions'] as &$action) {
             if (($action['name'] ?? '') === 'SyncStatus') {
                 $action['values'] = $this->SourceStatus();
             }
         }
         unset($action);
-        $account = Google::account((string) base64_decode($this->ReadPropertyString('GoogleKey')));
+        $google = $this->GoogleKey();
+        $account = Google::account($google['key']);
         $plain = array_column(array_filter($this->Sources(), static fn (array $s): bool => !$s['file'] && self::IsPlainHttp($s['data'])), 'name');
         $names = $this->NameWarning();
         foreach ($form['elements'] as &$element) {
             foreach ($element['items'] ?? [] as $i => $item) {
                 if (($item['name'] ?? '') === 'GoogleAccount') {
-                    $element['items'][$i]['caption'] = $account !== '' ? 'Gib jeden Kalender, den du ändern möchtest, in Google mit dem Recht "Termine ändern" frei für: ' . $account
-                        : ($this->ReadPropertyString('GoogleKey') === '' ? 'Nach dem Übernehmen der Schlüsseldatei steht hier die Adresse, für die du deine Kalender in Google freigibst.' : 'Diese Datei ist kein JSON-Schlüssel eines Google-Dienstkontos.');
+                    $element['items'][$i]['caption'] = $account !== ''
+                        ? $google['from'] . '. Gib jeden Kalender, den du ändern möchtest, in Google mit dem Recht "Termine ändern" frei für: ' . $account
+                        : $google['error'];
                 }
             }
             if (($element['name'] ?? '') === 'InsecureWarning' && $plain) {
                 $element['visible'] = true;
                 $element['caption'] .= ' Betroffen: ' . implode(', ', $plain);
+            }
+            if (($element['name'] ?? '') === 'KeyWarning' && $account === '' && $this->WantsGoogle()) {
+                $element['visible'] = true;
+                $element['caption'] .= ' ' . $google['error'];
             }
             if (($element['name'] ?? '') === 'NameWarning' && $names !== '') {
                 $element['visible'] = true;
@@ -285,6 +299,7 @@ class KalenderPlus extends IPSModuleStrict
     /** Lädt Schulferien, Online-Kalender und .ics-Dateien neu. Liefert false, wenn eine Quelle fehlschlug. */
     public function Synchronize(): bool
     {
+        $this->googleKey = null;
         $lock = 'PKAL_Sync_' . $this->InstanceID;
         if (!IPS_SemaphoreEnter($lock, 100)) {
             $this->SendDebug('Synchronize', 'Ein Abruf läuft bereits', 0);
@@ -457,9 +472,10 @@ class KalenderPlus extends IPSModuleStrict
     /** Zeigt je Google-Kalender, ob Termine geändert werden können, und lädt die Kalender danach neu. */
     public function TestGoogle(): bool
     {
-        $account = Google::account((string) base64_decode($this->ReadPropertyString('GoogleKey')));
-        if ($account === '') {
-            echo 'Bitte zuerst die Schlüsseldatei des Google-Dienstkontos auswählen und die Änderungen übernehmen.';
+        $this->googleKey = null;
+        $google = $this->GoogleKey();
+        if ($google['key'] === '') {
+            echo $google['error'];
             return false;
         }
         $all = true;
@@ -690,8 +706,10 @@ class KalenderPlus extends IPSModuleStrict
     private function Groups(): array
     {
         $r = [];
+        $noKey = $this->WantsGoogle() && $this->GoogleKey()['key'] === '';
         foreach ($this->Sources() as $key => $source) {
-            $r[] = ['id' => self::CalendarId($key), 'name' => trim($source['name']) === '' ? 'Ohne Namen' : $source['name'], 'color' => $source['color'], 'cal' => $source['gid'] !== '' ? 'google' : 'other'];
+            $r[] = ['id' => self::CalendarId($key), 'name' => trim($source['name']) === '' ? 'Ohne Namen' : $source['name'], 'color' => $source['color'], 'cal' => $source['gid'] !== '' ? 'google' : 'other']
+                + ($noKey && $source['gid'] !== '' && !$source['busy'] ? ['nokey' => 1] : []);
         }
         $de = $this->ReadPropertyBoolean('EnableDE');
         $th = $this->ReadPropertyBoolean('EnableTH');
@@ -884,7 +902,7 @@ class KalenderPlus extends IPSModuleStrict
         }
 
         $cache = $this->Cache()['cals'] ?? [];
-        $editable = $this->ReadPropertyBoolean('TileEdit') && $this->ReadPropertyString('GoogleKey') !== '';
+        $editable = $this->ReadPropertyBoolean('TileEdit') && $this->GoogleKey()['key'] !== '';
         foreach ($this->Sources() as $key => $source) {
             foreach ($cache[$key]['ev'] ?? [] as $ev) {
                 $extra = ['color' => $source['color'], 'source' => $source['name'], 'calendar' => self::CalendarId($key)];
@@ -1181,9 +1199,101 @@ class KalenderPlus extends IPSModuleStrict
 
     // --- Google-Termine bearbeiten -------------------------------------------------------------
 
+    /** Sollen Google-Kalender in der Kachel änderbar sein? */
+    private function WantsGoogle(): bool
+    {
+        return $this->ReadPropertyBoolean('TileEdit')
+            && array_filter($this->Sources(), static fn (array $s): bool => $s['gid'] !== '' && !$s['busy']) !== [];
+    }
+
+    /** Ordner, der Updates und eine neu angelegte Instanz übersteht */
+    private static function KeyFolder(): string
+    {
+        return rtrim(IPS_GetKernelDir(), '/\\') . DIRECTORY_SEPARATOR . self::KEY_FOLDER;
+    }
+
+    /**
+     * Schlüssel des Dienstkontos: zuerst die in der Instanz gewählte Datei, sonst die aus dem Ordner.
+     *
+     * @return array{key:string,from:string,error:string} error nennt nie den Inhalt einer Datei
+     */
+    private function GoogleKey(): array
+    {
+        if ($this->googleKey !== null) {
+            return $this->googleKey;
+        }
+        $key = (string) base64_decode($this->ReadPropertyString('GoogleKey'));
+        if ($key !== '') {
+            return $this->googleKey = Google::account($key) !== ''
+                ? ['key' => $key, 'from' => 'Verwendet wird die oben ausgewählte Datei', 'error' => '']
+                : ['key' => '', 'from' => '', 'error' => 'Die ausgewählte Datei ist kein JSON-Schlüssel eines Google-Dienstkontos.'];
+        }
+        try {
+            [$key, $file] = $this->FindKeyFile();
+            return $this->googleKey = ['key' => $key, 'from' => 'Verwendet wird die Datei ' . $file, 'error' => ''];
+        } catch (RuntimeException $e) {
+            return $this->googleKey = ['key' => '', 'from' => '', 'error' => $e->getMessage()];
+        }
+    }
+
+    /** @return array{0:string,1:string} Inhalt und Pfad der Schlüsseldatei */
+    private function FindKeyFile(): array
+    {
+        $path = trim($this->ReadPropertyString('GoogleKeyPath'));
+        if (str_contains($path, '://') || str_contains($path, "\0")) {
+            throw new RuntimeException('Als Ort der Schlüsseldatei ist nur ein Ordner oder eine Datei auf dem Symcon-Rechner möglich.');
+        }
+        if ($path === '') {
+            $path = self::KeyFolder();
+        } elseif (!preg_match('#^([a-z]:)?[\\\\/]#i', $path)) {
+            $path = rtrim(IPS_GetKernelDir(), '/\\') . DIRECTORY_SEPARATOR . $path;
+        }
+        $real = @realpath($path);
+        if ($real === false) {
+            throw new RuntimeException('Es ist keine Schlüsseldatei ausgewählt, und diesen Ort gibt es nicht: ' . $path);
+        }
+        $found = [];
+        foreach (is_dir($real) ? (@scandir($real) ?: []) : [''] as $name) {
+            $file = $name === '' ? $real : @realpath($real . DIRECTORY_SEPARATOR . $name);
+            if ($file === false || strtolower(pathinfo($file, PATHINFO_EXTENSION)) !== 'json' || !is_file($file) || filesize($file) > 65536) {
+                continue;
+            }
+            $key = (string) @file_get_contents($file);
+            if (Google::account($key) !== '') {
+                $this->CheckKeyPlace($file);
+                $found[$file] = $key;
+            }
+        }
+        if (count($found) > 1) {
+            throw new RuntimeException('In diesem Ordner liegen mehrere Schlüsseldateien. Bitte nur eine behalten oder den vollen Pfad eintragen: ' . $real);
+        }
+        if (!$found) {
+            throw new RuntimeException('Es ist keine Schlüsseldatei ausgewählt, und hier liegt keine lesbare Schlüsseldatei (.json) eines Google-Dienstkontos: ' . $real);
+        }
+        return [(string) reset($found), (string) array_key_first($found)];
+    }
+
+    /** Aus Ordnern, die der Webserver ausliefert oder ein Update überschreibt, wird kein Schlüssel verwendet. */
+    private function CheckKeyPlace(string $file): void
+    {
+        $inside = static function (string $folder) use ($file): bool
+        {
+            $folder = @realpath($folder);
+            return $folder !== false && stripos($file, rtrim($folder, '/\\') . DIRECTORY_SEPARATOR) === 0;
+        };
+        $base = rtrim(IPS_GetKernelDir(), '/\\') . DIRECTORY_SEPARATOR;
+        $advice = ' Bitte verschiebe sie nach ' . self::KeyFolder() . '. Gefunden wurde: ' . $file;
+        if ($inside($base . 'webfront')) {
+            throw new RuntimeException('Die Schlüsseldatei liegt in einem Ordner, den der Webserver ausliefert, und wird deshalb nicht verwendet. Erstelle sicherheitshalber einen neuen Schlüssel.' . $advice);
+        }
+        if ($inside($base . 'modules') || $inside(__DIR__ . '/..')) {
+            throw new RuntimeException('Die Schlüsseldatei liegt im Ordner der Module und wird deshalb nicht verwendet. Ein Update kann sie dort löschen, und sie könnte auf GitHub landen.' . $advice);
+        }
+    }
+
     private function GoogleClient(string $calendar): Google
     {
-        $key = (string) base64_decode($this->ReadPropertyString('GoogleKey'));
+        $key = $this->GoogleKey()['key'];
         $id = sha1($key);
         $cached = json_decode($this->GetBuffer('GoogleToken'), true) ?: [];
         $token = ($cached['id'] ?? '') === $id && ($cached['until'] ?? 0) > time() ? $cached['token'] : '';
@@ -1192,7 +1302,7 @@ class KalenderPlus extends IPSModuleStrict
 
     private function KeepToken(Google $google): void
     {
-        $id = sha1((string) base64_decode($this->ReadPropertyString('GoogleKey')));
+        $id = sha1($this->GoogleKey()['key']);
         $cached = json_decode($this->GetBuffer('GoogleToken'), true) ?: [];
         if ($google->token() !== '' && $google->token() !== ($cached['token'] ?? '')) {
             $this->SetBuffer('GoogleToken', json_encode(['id' => $id, 'token' => $google->token(), 'until' => time() + 2700]));
@@ -1207,8 +1317,12 @@ class KalenderPlus extends IPSModuleStrict
      */
     private function GoogleEvents(string $key, array $source, int $from, int $to, bool $before): array
     {
-        if ($source['gid'] === '' || $this->ReadPropertyString('GoogleKey') === '') {
+        if ($source['gid'] === '') {
             return [null, ''];
+        }
+        $google = $this->GoogleKey();
+        if ($google['key'] === '') {
+            return [null, $this->WantsGoogle() && !$source['busy'] ? $google['error'] : ''];
         }
         try {
             $google = $this->GoogleClient($source['gid']);
@@ -1232,7 +1346,7 @@ class KalenderPlus extends IPSModuleStrict
     private function GoogleTargets(): array
     {
         $r = [];
-        if ($this->ReadPropertyBoolean('TileEdit') && $this->ReadPropertyString('GoogleKey') !== '') {
+        if ($this->ReadPropertyBoolean('TileEdit') && $this->GoogleKey()['key'] !== '') {
             foreach ($this->Sources() as $key => $source) {
                 if ($source['gid'] !== '' && !$source['busy'] && !empty($this->Cache()['cals'][$key]['api'])) {
                     $r[] = ['id' => self::CalendarId($key), 'name' => $source['name']];
@@ -1269,7 +1383,7 @@ class KalenderPlus extends IPSModuleStrict
     /** Legt einen Google-Termin aus der Kachel an, ändert oder löscht ihn. */
     private function EditGoogle(array $in, string $action): void
     {
-        if (!$this->ReadPropertyBoolean('TileEdit') || $this->ReadPropertyString('GoogleKey') === '') {
+        if (!$this->ReadPropertyBoolean('TileEdit') || $this->GoogleKey()['key'] === '') {
             throw new Exception('Das Bearbeiten von Google-Terminen ist ausgeschaltet');
         }
         $new = $action === 'DeleteGoogle' ? [] : $this->GoogleInput($in);

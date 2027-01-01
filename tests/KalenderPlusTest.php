@@ -640,6 +640,81 @@ class KalenderPlusTest extends TestCaseSymconValidation
         return $this->Google('SaveGoogle', ['ref' => $e['x'], 'was' => $was, 'scope' => $scope] + $new + $was);
     }
 
+    public function testGoogleKeyFromFolder(): void
+    {
+        $cals = ['eins@group.calendar.google.com' => ['name' => 'Privat', 'role' => 'writer', 'events' => ['arzt' => self::Timed('arzt', 'Zahnarzt', '2027-06-10 10:00', '2027-06-10 11:00')]]];
+        $this->WithGoogle($cals, function (): void
+        {
+            $base = IPS_GetKernelDir();
+            $own = "$base/pkal-eigen-" . getmypid();
+            $web = "$base/webfront/user/pkal-" . getmypid();
+            $key = base64_decode(IPS_GetProperty($this->id, 'GoogleKey'));
+            $set = function (string $file, string $path): string
+            {
+                IPS_SetProperty($this->id, 'GoogleKey', $file);
+                IPS_SetProperty($this->id, 'GoogleKeyPath', $path);
+                IPS_ApplyChanges($this->id);
+                ob_start();
+                PKAL_TestGoogle($this->id);
+                return ob_get_clean();
+            };
+            $made = [];
+            try {
+                $this->assertDirectoryExists("$base/kalender-plus", 'Der Ordner wird angelegt');
+                $this->assertSame([], glob("$base/kalender-plus/*"), 'Der Testordner muss leer sein');
+                mkdir($own);
+                mkdir($web, 0777, true);
+
+                // Kein Schlüssel: überall ein klarer Hinweis, Termine bleiben sichtbar
+                $this->assertStringContainsString('keine Schlüsseldatei', $set('', ''));
+                $this->assertTrue($this->element('KeyWarning')['visible']);
+                $this->assertStringContainsString('kalender-plus', $this->element('KeyWarning')['caption']);
+                $module = IPS\InstanceManager::getInstanceInterface($this->id);
+                $groups = fn (): array => (new ReflectionMethod($module, 'Groups'))->invoke($module);
+                $this->assertSame(1, $groups()[0]['nokey']);
+
+                file_put_contents($made[] = "$base/kalender-plus/schluessel.json", $key);
+                file_put_contents($made[] = "$base/kalender-plus/andere.json", '{"type":"x"}');
+                $this->assertStringContainsString('Privat: Termine sind änderbar.', $set('', ''));
+                $this->assertNotNull($this->Tile('2027-06-10')['Zahnarzt'][1]);
+                $this->assertFalse($this->element('KeyWarning')['visible']);
+                $this->assertArrayNotHasKey('nokey', $groups()[0]);
+                $this->assertStringNotContainsString('PRIVATE KEY', IPS_GetConfigurationForm($this->id) . $this->log());
+
+                // Eine neu angelegte Instanz findet ihn ebenfalls
+                $new = IPS_CreateInstance(json_decode(file_get_contents(__DIR__ . '/../KalenderPlus/module.json'), true)['id']);
+                $other = IPS\InstanceManager::getInstanceInterface($new);
+                $this->assertSame($key, (new ReflectionMethod($other, 'GoogleKey'))->invoke($other)['key']);
+
+                file_put_contents($made[] = "$base/kalender-plus/zweiter.json", $key);
+                $this->assertStringContainsString('mehrere', $set('', ''));
+                $this->assertStringContainsString('änderbar', $set('', "$base/kalender-plus/zweiter.json"), 'Voller Pfad');
+                $this->assertStringContainsString('kein JSON-Schlüssel', $set(base64_encode('{}'), ''), 'Die ausgewählte Datei hat Vorrang');
+
+                file_put_contents($made[] = "$own/k.json", $key);
+                $this->assertStringContainsString('änderbar', $set('', basename($own)), 'Ordner im Symcon-Verzeichnis');
+                $this->assertStringContainsString('änderbar', $set('', $own));
+                file_put_contents($made[] = "$web/k.json", $key);
+                symlink($web, $link = "$own/verweis");
+                $made[] = $link;
+                foreach ([$web, "$web/k.json", $link] as $path) {
+                    $this->assertStringContainsString('Webserver', $set('', $path));
+                }
+                file_put_contents($made[] = __DIR__ . '/fixtures/pkal-test.json', $key);
+                $this->assertStringContainsString('GitHub', $set('', __DIR__ . '/fixtures'));
+                $this->assertStringContainsString('diesen Ort gibt es nicht', $set('', '/gibt/es/nicht'));
+                $this->assertStringContainsString('nur ein Ordner', $set('', 'https://localhost/k.json'));
+            } finally {
+                array_map('unlink', $made);
+                @rmdir($own);
+                @rmdir($web);
+                @rmdir("$base/webfront/user");
+                @rmdir("$base/webfront");
+                @rmdir("$base/kalender-plus");
+            }
+        });
+    }
+
     public function testGoogleEditing(): void
     {
         $guest = ['attendees' => [['email' => 'a', 'self' => true], ['email' => 'b']]];

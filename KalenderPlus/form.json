@@ -17,6 +17,14 @@
             "caption": ""
         },
         {
+            "type": "Label",
+            "name": "KeyWarning",
+            "bold": true,
+            "color": 12582912,
+            "visible": false,
+            "caption": "Google-Termine lassen sich in der Kachel nur ansehen, nicht ändern."
+        },
+        {
             "type": "Select",
             "name": "DefaultView",
             "caption": "Startansicht der Kachel",
@@ -1043,6 +1051,16 @@
                     "name": "GoogleKey",
                     "caption": "Schlüsseldatei des Google-Dienstkontos (.json)",
                     "extensions": ".json"
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "GoogleKeyPath",
+                    "width": "600px",
+                    "caption": "Oder Ordner mit der Schlüsseldatei (leer = kalender-plus im Symcon-Verzeichnis)"
+                },
+                {
+                    "type": "Label",
+                    "caption": "Ist oben keine Datei ausgewählt, holt sich das Modul den Schlüssel aus diesem Ordner. Nur der Ordner kalender-plus wird auch nach dem Neuanlegen der Instanz von selbst gefunden."
                 },
                 {
                     "type": "Label",

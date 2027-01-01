@@ -102,7 +102,14 @@ Google verlangt dafür eine eigene Anmeldung für das Modul, ein sogenanntes Die
 
 Danach öffnet ein Tipp auf einen Termin das Fenster mit **Bearbeiten** und **Löschen**. Bei Serien wählst du, ob nur dieser Termin oder die ganze Serie gemeint ist. Neue Termine landen in dem Kalender, den du im Formular auswählst.
 
-Grenzen:
+### Schlüsseldatei aus einem festen Ordner
+
+Statt die Datei im Modul auszuwählen, kannst du sie in den Ordner `kalender-plus` im Symcon-Verzeichnis legen, unter Linux und auf der SymBox `/var/lib/symcon/kalender-plus`, unter Windows `C:\ProgramData\Symcon\kalender-plus`. Das Modul legt den Ordner an, sobald ein Google-Kalender eingetragen und das Bearbeiten in der Kachel erlaubt ist. Dort findet es den Schlüssel auch, wenn du die Instanz neu anlegst. Du kannst auch einen anderen Ordner eintragen, musst das nach dem Neuanlegen aber wiederholen. Eine im Modul ausgewählte Datei hat Vorrang.
+
+In die Ordner `webfront` und `modules` gehört die Datei nicht. Der erste ist über den Webserver erreichbar, der zweite wird bei Updates überschrieben. Das Modul verwendet sie dort nicht.
+
+### Grenzen
+
 
 - Bei einer ganzen Serie lassen sich Titel, Ort, Uhrzeit und Dauer ändern, nicht der Wochentag. Das wirkt auch auf vergangene Termine der Serie.
 - Termine mit Gästen, Einladungen anderer Personen und besondere Google-Termine zeigt das Modul nur an.

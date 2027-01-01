@@ -34,9 +34,9 @@
   .hol .num { color: var(--holiday_de); font-weight: 700; }
   .hol.th .num { color: color-mix(in srgb, var(--holiday_th) 75%, var(--fg)); }
   .today .num, .today.hol .num { background: var(--acc); color: var(--on-accent-color, #fff); }
-  .chip { display: none; font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 7px; position: relative; flex: none; }
+  .chip { display: none; font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 7px; position: relative; flex: none; }
   .chip::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--c); }
-  .more { font-size: 11px; line-height: 15px; color: var(--dim); padding-left: 7px; flex: none; }
+  .more { font-size: 11px; line-height: 18px; color: var(--dim); padding-left: 7px; flex: none; }
   .dots { display: flex; gap: 3px; flex-wrap: wrap; padding-left: 4px; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
   .bands { position: absolute; left: 0; right: 0; bottom: 0; }
@@ -749,7 +749,7 @@
       return { cell: cell, chips: chips };
     });
     // Bis zu sechs Einträge je Tag bleiben immer lesbar. Höher wird nur die Woche, die es braucht.
-    var grid = $('view').querySelector('.grid'), low = [], need = 21, high = 21;
+    var grid = $('view').querySelector('.grid'), low = [], need = 21, high = 21, line = 20;
     var chips = cells.some(function (x) { return x.chips.length && x.chips[0].offsetHeight; });
     for (var w = 0; w < cells.length; w += 7) {
       var most = 0, bands = 0;
@@ -757,17 +757,17 @@
         most = Math.max(most, x.chips.length);
         bands = Math.max(bands, x.cell.querySelector('.bands').offsetHeight);
       });
-      var base = 28 + bands, more = most > 6 ? 17 : 0;
-      var min = Math.max(58, base + 17 * Math.min(6, most) + more);
+      var base = 28 + bands, more = most > 6 ? line : 0;
+      var min = Math.max(58, base + line * Math.min(6, most) + more);
       low.push('minmax(' + min + 'px, 1fr)');
       need += min;
-      high += base + 102 + more;
+      high += base + 6 * line + more;
     }
     grid.style.setProperty('--weeks', low.join(' '));
     grid.style.setProperty('--need', need + 'px');
     grid.style.setProperty('--high', high + 'px');
     cells.forEach(function (x) {
-      x.room = chips ? Math.max(1, Math.floor((x.cell.clientHeight - 27 - x.cell.querySelector('.bands').offsetHeight) / 17)) : 99;
+      x.room = chips ? Math.max(1, Math.floor((x.cell.clientHeight - 27 - x.cell.querySelector('.bands').offsetHeight) / line)) : 99;
     });
     cells.forEach(function (x) {
       if (x.chips.length <= x.room) return;
@@ -858,7 +858,7 @@
     row('Wiederholung', own && own.repeat ? REPEATS.find(function (x) { return x[0] === own.repeat; })[1] : ext && ext.series ? 'Teil einer Serie' : '');
     panel.appendChild(dl);
     if (ext && ext.why) panel.appendChild(el('div', 'sub', ext.why));
-    if (e.k && !ext && m.edit) panel.appendChild(el('div', 'sub', 'Dieser Kalender wird nur gelesen.'));
+    if (e.k && !ext && m.edit) panel.appendChild(el('div', 'sub', 'Dieser Kalender wird nur gelesen.' + (groups.some(function (g) { return g.id === e.g && g.nokey; }) ? ' Dem Modul fehlt die Google-Schlüsseldatei, siehe Einstellungen der Instanz.' : '')));
     var error = el('div', 'error');
     error.setAttribute('role', 'alert');
     panel.appendChild(error);
