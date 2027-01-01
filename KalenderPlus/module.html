@@ -183,7 +183,7 @@
     #next3 > button { display: block; }
     #next3.shut .cards { display: none; }
     .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-    .card { grid-template-columns: 68px minmax(0, 1fr) auto; padding: 4px 8px; }
+    .card { grid-template-columns: 78px minmax(0, 1fr) auto; padding: 4px 8px; }
     .card .k { grid-column: 1; grid-row: 1; }
     .card .t { grid-column: 2; grid-row: 1; }
     .card .w { grid-column: 3; grid-row: 1; }
@@ -203,8 +203,8 @@
     [data-mode=year] .wrap, [data-mode=list] .wrap, [data-mode=plan] .wrap { grid-template-rows: auto auto minmax(0, 1fr); }
     [data-mode] aside { display: flex; order: 0; grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow: auto; }
     .next:not([hidden]) { display: block; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; }
-    [data-mode=year] #mine, [data-mode=list] #mine, [data-mode=plan] #mine { margin-top: 6px; }
-    [data-mode=year] .next:not(#mine), [data-mode=list] .next:not(#mine), [data-mode=plan] .next:not(#mine) { border: 0; padding: 0; margin: 0; }
+    [data-mode=year] .own, [data-mode=list] .own, [data-mode=plan] .own { margin-top: 6px; }
+    [data-mode=year] .next:not(.own), [data-mode=list] .next:not(.own), [data-mode=plan] .next:not(.own) { border: 0; padding: 0; margin: 0; }
   }
   @container (max-height: 300px) or (max-width: 270px) {
     .wrap, #win, #pick { display: none; }
@@ -232,7 +232,8 @@
       <div id="detail" class="pick"></div>
       <div id="edit" class="pick"></div>
       <div class="next"><h2>Als Nächstes</h2><ul id="up"></ul></div>
-      <div class="next" id="mine"><h2>Meine Urlaube</h2><ul></ul></div>
+      <div class="next own" id="mine"><h2>Meine Urlaube</h2><ul></ul></div>
+      <div class="next own" id="side" hidden><h2></h2><ul></ul></div>
     </aside>
   </div>
   <div class="mini" id="mini"></div>
@@ -1116,13 +1117,16 @@
     var box = $('next3').querySelector('.cards'), find = function (of) { return m.up.find(function (u) { return u.of === of; }); };
     var de = find('holiday_de'), th = find('holiday_th'), v = find('vacation'), b = m.bridge.date ? m.bridge : null, h = de || th;
     var g = find('birthday'), w = find('waste'), age = g && g.title.match(/^([^()]+) \((\d+\. Geburtstag)\)$/);
+    // Aus der eigenen Liste rechts, auch wenn der Termin erst heute noch kommt
+    var e = m.side && m.side.list.find(function (x) { return x.days >= 0 && shown(x.g); }), c = e && { date: e.s, days: e.days, color: e.f };
     box.replaceChildren();
     [['Feiertag', 'holiday', h ? h.cat : 'holiday_de', h, h && h.title + (de ? '' : ' (Thailand)'), h && short(h.date), de && th && 'Thailand: ' + th.title + ', ' + th.date.slice(8) + '.' + th.date.slice(5, 7) + '.', 'Kein Feiertag in Sicht'],
       ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why],
       ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant'],
       // Ohne Geburtstage oder Müllabfuhr im Kalender entfallen diese Karten ganz
       ['Geburtstag', '', 'birthday', g, age ? age[1] : g && g.title, g && short(g.date), age && age[2], ''],
-      ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', '']].sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
+      ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', ''],
+      [m.side ? m.side.title : '', '', 'event', c, e && e.t, e && span(e.s, e.z) + (e.h ? ', ' + e.h : ''), e && e.l, '']].sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
       if (!x[3] && (!x[7] || x[1] && !shown(x[1]))) return;
       var card = colour(el('button', 'card'), { c: x[2], f: x[3] && x[3].color });
       card.type = 'button';
@@ -1140,27 +1144,48 @@
     $('next3').hidden = !m.next || !groups.some(function (g) { return shown(g.id); });
   }
 
-  /** Selbst eingetragener Urlaub. Ein Tipp springt zum Beginn, bei laufendem Urlaub zu heute. */
+  /** Zeile der Listen rechts. Ein Tipp springt zum Beginn, bei laufenden Einträgen zu heute. */
+  function row(v, entry, when, lines) {
+    var li = el('li', 'tap'), t = el('span', 't', v.t), go = function () { select(v.days > 0 ? v.s : today, mode === 'year' || mode === 'list' || mode === 'plan' ? 'month' : undefined); };
+    li.appendChild(colour(el('span', 'dot'), entry));
+    lines.forEach(function (x) { if (x) t.appendChild(el('div', 'sub', x)); });
+    li.appendChild(t);
+    li.appendChild(el('span', 'r', when));
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
+    li.addEventListener('click', go);
+    li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+    return li;
+  }
+
+  /** Selbst eingetragener Urlaub */
   function mine(m) {
     var ul = $('mine').querySelector('ul');
     ul.replaceChildren();
     $('mine').hidden = !shown('vacation');
     (m.mine || []).forEach(function (v) {
-      var li = item({ c: 'vacation', t: v.t, h: v.days > 0 ? inDays(v.days) : 'läuft' }), go = function () { select(v.days > 0 ? v.s : today, mode === 'year' || mode === 'list' || mode === 'plan' ? 'month' : undefined); };
-      li.querySelector('.sub').textContent = span(v.s, v.z);
-      li.querySelector('.t').appendChild(el('div', 'sub', need(v.n) + ', ' + v.free + (v.free === 1 ? ' Tag frei' : ' Tage frei') + (v.v ? ', verreist' : '')));
-      li.classList.add('tap');
-      li.tabIndex = 0;
-      li.setAttribute('role', 'button');
-      li.addEventListener('click', go);
-      li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
-      ul.appendChild(li);
+      ul.appendChild(row(v, { c: 'vacation' }, v.days > 0 ? inDays(v.days) : 'läuft',
+        [span(v.s, v.z), need(v.n) + ', ' + v.free + (v.free === 1 ? ' Tag frei' : ' Tage frei') + (v.v ? ', verreist' : '')]));
     });
     if (!ul.children.length) ul.appendChild(el('li', 'sub', 'Kein Urlaub eingetragen'));
   }
 
+  /** Kommende Termine der Kalender, die in der Konfiguration dafür ausgewählt sind */
+  function side(m) {
+    var box = $('side'), ul = box.querySelector('ul');
+    box.hidden = !m.side;
+    ul.replaceChildren();
+    if (!m.side) return;
+    box.querySelector('h2').textContent = m.side.title;
+    m.side.list.filter(function (v) { return shown(v.g); }).forEach(function (v) {
+      ul.appendChild(row(v, { c: 'event', f: v.f }, v.days < 0 ? 'läuft' : inDays(v.days), [span(v.s, v.z) + (v.h ? ', ' + v.h : ''), v.l]));
+    });
+    if (!ul.children.length) ul.appendChild(el('li', 'sub', 'Keine Termine in Sicht'));
+  }
+
   function upcoming(m) {
     mine(m);
+    side(m);
     var ul = $('up');
     ul.replaceChildren();
     next3(m);

@@ -62,6 +62,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyBoolean('ShowNext', true);
         $this->RegisterPropertyString('MarkStyle', 'bar');
         $this->RegisterPropertyInteger('EntryHeight', 22);
+        $this->RegisterPropertyString('SideTitle', 'Ausgewählte Termine');
         foreach (['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Rules'] as $name) {
             $this->RegisterPropertyString($name, '[]');
         }
@@ -679,6 +680,7 @@ class KalenderPlus extends IPSModuleStrict
             'next'   => $this->ReadPropertyBoolean('ShowNext'),
             'bridge' => $this->NextBridge($today),
             'mine'   => $this->MyVacations($today),
+            'side'   => $this->SideList($today),
             'cals'   => $this->GoogleTargets(),
             'groups' => $groups,
             'ext'    => (object) $this->GoogleDetails($refs),
@@ -1012,6 +1014,37 @@ class KalenderPlus extends IPSModuleStrict
             $need += (int) $this->IsRegularWork($date, $day);
         }
         return ['end' => $end, 'need' => $need];
+    }
+
+    /** Kommende Termine der Kalender mit dem Haken "Rechts auflisten", der nächste zuerst. null ohne solche Kalender. */
+    private function SideList(string $today): ?array
+    {
+        $ids = [];
+        foreach ($this->Sources() as $key => $source) {
+            if ($source['side']) {
+                $ids[self::CalendarId($key)] = true;
+            }
+        }
+        if (!$ids) {
+            return null;
+        }
+        $now = $today === date('Y-m-d') ? date('H:i') : '00:00';
+        $count = [];
+        $r = [];
+        $list = array_filter($this->Collect($today, Holidays::addDays($today, 400)), static fn (array $e): bool => isset($ids[$e['calendar'] ?? ''])
+            // Heute bereits beendete Termine entfallen. Endet einer um Mitternacht, läuft er bis zum Tagesende
+            && !($e['end'] === $today && isset($e['timeEnd']) && $e['timeEnd'] !== '00:00' && $e['timeEnd'] <= $now));
+        usort($list, static fn (array $a, array $b): int => [$a['start'], $a['time'] ?? '', $a['title']] <=> [$b['start'], $b['time'] ?? '', $b['title']]);
+        foreach ($list as $e) {
+            // Je Kalender begrenzt, damit ein ausgeblendeter die anderen nicht verdrängt
+            $count[$e['calendar']] = ($count[$e['calendar']] ?? 0) + 1;
+            if ($count[$e['calendar']] <= 30) {
+                $r[] = ['g' => $e['calendar'], 'f' => $e['color'], 't' => $e['title'], 's' => $e['start'], 'z' => $e['end'],
+                    'h' => $e['time'] ?? '', 'l' => $e['location'] ?? '', 'days' => Planner::daysBetween($today, $e['start'])];
+            }
+        }
+        $title = trim($this->ReadPropertyString('SideTitle'));
+        return ['title' => $title === '' ? 'Ausgewählte Termine' : $title, 'list' => $r];
     }
 
     /**
@@ -1974,6 +2007,7 @@ class KalenderPlus extends IPSModuleStrict
                     // Fehlt eine Freigabe, gilt sie als nicht erteilt
                     'insecure' => (bool) ($row['Insecure'] ?? false),
                     'busy'     => (bool) ($row['Busy'] ?? false),
+                    'side'     => $field === 'URL' && ($row['Side'] ?? false),
                     'cat'   => (string) ($row['Category'] ?? 'event'),
                     'color' => sprintf('#%06X', max(0, (int) ($row['Color'] ?? 0x3B82F6)) & 0xFFFFFF)
                 ];

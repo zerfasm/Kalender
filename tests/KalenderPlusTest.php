@@ -664,6 +664,44 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame('Ostern', $list('2027-01-09')[0]['t'], 'Vergangener Urlaub entfällt');
     }
 
+    public function testSideList(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $list = static fn (string $today): ?array => (new ReflectionMethod($module, 'SideList'))->invoke($module, $today);
+        $this->assertNull($list('2027-06-01'));
+        $cals = [
+            'a@group.calendar.google.com' => ['name' => 'Liga', 'role' => 'writer', 'events' => [
+                'eins' => self::Timed('eins', 'Spiel 2', '2027-06-12 15:00', '2027-06-12 17:00', ['location' => 'Platz 1']),
+                'zwei' => self::Timed('zwei', 'Vorbei', '2027-06-01 15:00', '2027-06-01 17:00')]],
+            'b@group.calendar.google.com' => ['name' => 'Turniere', 'role' => 'writer', 'events' => [
+                'drei' => self::Timed('drei', 'Spiel 1', '2027-06-12 10:00', '2027-06-12 12:00'),
+                'vier' => ['id' => 'vier', 'summary' => 'Turnier', 'start' => ['date' => '2027-06-04'], 'end' => ['date' => '2027-06-07']]]],
+            'c@group.calendar.google.com' => ['name' => 'Anderer', 'role' => 'writer', 'events' => ['sechs' => self::Timed('sechs', 'Arzt', '2027-06-08 10:00', '2027-06-08 12:00')]]
+        ];
+        $this->WithGoogle($cals, function () use ($list): void
+        {
+            PKAL_Synchronize($this->id);
+            $this->assertNull($list('2027-06-05'), 'Vorhandene Kalender ohne den Haken');
+            $rows = json_decode(IPS_GetProperty($this->id, 'Calendars'), true);
+            $rows[0]['Side'] = $rows[1]['Side'] = true;
+            IPS_SetProperty($this->id, 'Calendars', json_encode($rows));
+            IPS_SetProperty($this->id, 'SideTitle', 'Fußballspiele');
+            IPS_ApplyChanges($this->id);
+            $r = $list('2027-06-05');
+            $this->assertSame('Fußballspiele', $r['title']);
+            $this->assertSame([['Turnier', '2027-06-04', '2027-06-06', '', '', -1], ['Spiel 1', '2027-06-12', '2027-06-12', '10:00', '', 7], ['Spiel 2', '2027-06-12', '2027-06-12', '15:00', 'Platz 1', 7]],
+                array_map(static fn (array $e): array => [$e['t'], $e['s'], $e['z'], $e['h'], $e['l'], $e['days']], $r['list']));
+            $rows[0]['Busy'] = true;
+            IPS_SetProperty($this->id, 'Calendars', json_encode($rows));
+            IPS_SetProperty($this->id, 'SideTitle', ' ');
+            IPS_ApplyChanges($this->id);
+            $r = $list('2027-06-10');
+            $this->assertSame(['Spiel 1', 'Belegt'], array_column($r['list'], 't'));
+            $this->assertSame('', $r['list'][1]['l']);
+            $this->assertSame('Ausgewählte Termine', $r['title']);
+        });
+    }
+
     public function testEntryHeight(): void
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);

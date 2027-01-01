@@ -941,7 +941,7 @@
                 },
                 {
                     "type": "Label",
-                    "caption": "Kalender mit dem Inhalt \"Urlaub\" zählen als Urlaub, ändern aber nie die Variable \"Verreist heute\". \"Nur belegt anzeigen\" ersetzt Titel und Ort überall durch \"Belegt\". \"Unverschlüsselt erlauben\" ist nur für Kalender im eigenen Heimnetz gedacht."
+                    "caption": "Kalender mit dem Inhalt \"Urlaub\" zählen als Urlaub, ändern aber nie die Variable \"Verreist heute\". \"Nur belegt anzeigen\" ersetzt Titel und Ort überall durch \"Belegt\". \"Unverschlüsselt erlauben\" ist nur für Kalender im eigenen Heimnetz gedacht. \"Rechts auflisten\" zeigt die kommenden Termine des Kalenders auf breiten Kacheln in einer eigenen Liste rechts."
                 },
                 {
                     "type": "List",
@@ -1027,6 +1027,15 @@
                             }
                         },
                         {
+                            "name": "Side",
+                            "caption": "Rechts auflisten",
+                            "width": "140px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
                             "name": "Busy",
                             "caption": "Nur belegt anzeigen",
                             "width": "160px",
@@ -1045,6 +1054,12 @@
                             }
                         }
                     ]
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "SideTitle",
+                    "width": "400px",
+                    "caption": "Überschrift der Liste \"Rechts auflisten\""
                 },
                 {
                     "type": "NumberSpinner",

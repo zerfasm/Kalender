@@ -82,6 +82,7 @@ Diese Verbindung liest nur. Zum Ändern dient der nächste Abschnitt. Wer die Ad
 
 Je Kalender gibt es zwei Einstellungen, die bei neuen Kalendern ausgeschaltet sind:
 
+- **Rechts auflisten:** Die kommenden Termine dieser Kalender stehen auf breiten Kacheln rechts unter „Meine Urlaube“ in einer gemeinsamen Liste, der nächste zuerst, höchstens 30 je Kalender. Die Überschrift legst du darunter fest, zum Beispiel „Fußballspiele“. Der nächste dieser Termine bekommt auch eine Karte unter „Auf einen Blick“.
 - **Nur belegt anzeigen:** Kachel, Variablen, Erinnerungen und Skriptfunktionen zeigen statt Titel und Ort nur „Belegt“ und die Zeit. Gibt es auch bei `.ics`-Dateien. Schaltregeln und der Textfilter der Erinnerungen kennen den Titel weiterhin. Einträge, die in der Kachel selbst angelegt wurden, bleiben lesbar.
 - **Unverschlüsselt erlauben:** Abgerufen wird sonst nur über `https://`, auch bei Umleitungen. Die Ausnahme ist nur für Kalender im eigenen Heimnetz gedacht.
 
