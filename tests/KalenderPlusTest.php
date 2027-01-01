@@ -780,6 +780,165 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame([false, false, 'CheckBox'], [$columns[$waste]['add'], $columns[$waste]['visible'], $columns[$waste]['edit']['type']]);
     }
 
+    public function testBackup(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $secret = 'https://example.org/geheim-123/basic.ics';
+        $set = function (array $values): void
+        {
+            foreach ($values as $name => $value) {
+                IPS_SetProperty($this->id, $name, is_array($value) ? json_encode($value) : $value);
+            }
+            IPS_ApplyChanges($this->id);
+        };
+        $set(['Calendars' => [['Active' => true, 'Name' => 'Privat', 'URL' => $secret, 'Color' => 5]], 'GoogleKey' => base64_encode('{"private_key":"x"}'), 'VacationDays' => 27.5, 'TileEdit' => true,
+            'Birthdays' => [['Name' => 'Ben', 'Date' => '09.01.2015']], 'RulesEnabled' => true, 'Rules' => [['Active' => false, 'Variable' => 0]],
+            'Pages' => [['Title' => 'Eins', self::pageKey('u', $secret) => true]], 'ColorVacation' => 0x112233]);
+        $module->RequestAction('SaveEntry', json_encode(['cat' => 'vacation', 'title' => 'Öl & "Meer"', 'from' => '2027-06-10', 'to' => '2027-06-14', 'home' => false, 'awayFrom' => '2027-06-11']));
+        $before = json_decode(IPS_GetConfiguration($this->id), true);
+        $entries = fn (): array => (new ReflectionMethod($module, 'Entries'))->invoke($module);
+        $was = $entries();
+
+        $plain = PKAL_ExportSettings($this->id, false);
+        $full = PKAL_ExportSettings($this->id, true);
+        foreach (['geheim-123', $before['GoogleKey'], 'private_key'] as $word) {
+            $this->assertStringNotContainsString($word, $plain);
+        }
+        $this->assertStringContainsString('geheim-123', $full);
+
+        // Auf einer geleerten Instanz: ohne Adressen mit Hinweis, mit Adressen vollständig
+        $empty = ['Calendars' => [], 'GoogleKey' => '', 'VacationDays' => 30.0, 'TileEdit' => false, 'Birthdays' => [], 'RulesEnabled' => false, 'Rules' => [], 'Pages' => [], 'ColorVacation' => 0x059669];
+        $set($empty);
+        $module->RequestAction('Load', '2027-06');
+        $text = PKAL_RestoreSettings($this->id, base64_encode($plain));
+        $this->assertStringContainsString('fehlt noch die Adresse: Privat', $text);
+        $this->assertStringContainsString('Regeln', $text);
+        $this->assertSame([27.5, true, false, '', 0x112233], [IPS_GetProperty($this->id, 'VacationDays'), IPS_GetProperty($this->id, 'TileEdit'), IPS_GetProperty($this->id, 'RulesEnabled'), IPS_GetProperty($this->id, 'GoogleKey'), IPS_GetProperty($this->id, 'ColorVacation')]);
+        $set($empty);
+        $this->assertStringNotContainsString('Adresse', PKAL_RestoreSettings($this->id, $full));
+        $this->assertSame(['RulesEnabled' => true], array_diff_assoc($before, json_decode(IPS_GetConfiguration($this->id), true)));
+        $this->assertEquals($was, $entries());
+
+        // Auf derselben Instanz bleiben Adresse, Schlüssel und unveränderte Regeln erhalten
+        $set(['RulesEnabled' => true]);
+        $this->assertStringNotContainsString("\n", PKAL_RestoreSettings($this->id, $plain));
+        $this->assertSame($before, json_decode(IPS_GetConfiguration($this->id), true));
+        $this->assertStringNotContainsString('geheim-123', $this->log());
+
+        // Ungültige Dateien ändern nichts
+        $change = static function (callable $f) use ($full): string
+        {
+            $x = json_decode($full, true);
+            $f($x);
+            return json_encode($x);
+        };
+        $id = (string) array_key_first($was);
+        $bad = ['', 'x', '{}', '[]', '{"type":', base64_encode('<?php echo 1;'),
+            $change(function (array &$x): void { $x['type'] = 'anders'; }),
+            $change(function (array &$x): void { $x['config'] = 99; }),
+            $change(function (array &$x): void { $x['settings']['TileEdit'] = 'ja'; }),
+            $change(function (array &$x): void { $x['settings']['VacationDays'] = [1]; }),
+            $change(function (array &$x): void { $x['settings']['Birthdays'] = 'kein JSON'; }),
+            $change(function (array &$x): void { $x['settings']['Birthdays'] = '{"a":[1]}'; }),
+            $change(function (array &$x): void { $x['settings']['Rules'] = '[{"Variable":[1]}]'; }),
+            $change(function (array &$x) use ($id): void { $x['entries'][$id]['from'] = '2027-02-31'; }),
+            $change(function (array &$x) use ($id): void { $x['entries'][$id]['cat'] = 'school'; }),
+            $change(function (array &$x) use ($id): void { $x['entries'][$id]['title'] = ['x']; }),
+            $change(function (array &$x) use ($id): void { $x['entries'] = ["<b>\n" => $x['entries'][$id]]; })];
+        foreach ($bad as $i => $file) {
+            $this->assertStringStartsWith('Es wurde nichts geändert.', PKAL_RestoreSettings($this->id, $file), "Datei $i");
+        }
+        $this->assertSame($before, json_decode(IPS_GetConfiguration($this->id), true));
+        $this->assertEquals($was, $entries());
+        // Unbekannte Einstellungen werden übergangen
+        $this->assertStringStartsWith('Die Einstellungen', PKAL_RestoreSettings($this->id, $change(function (array &$x): void { $x['settings']['Gibtsnicht'] = 1; })));
+        // Aus der Kachel ist die Sicherung nicht erreichbar
+        foreach (['ExportSettings', 'RestoreSettings'] as $ident) {
+            try {
+                $module->RequestAction($ident, $full);
+                $this->fail();
+            } catch (Exception $e) {
+                $this->assertStringContainsString('Unbekannte Aktion', $e->getMessage());
+            }
+        }
+    }
+
+    public function testBirthYearInTitle(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $title = static fn (string $title, string $cat = 'birthday'): string => (new ReflectionMethod($module, 'TitleWithAge'))->invoke($module, $cat, $title, 2027);
+        foreach (['Geburtstag Anna Muster (1980)', 'Geburtstag Anna Muster 1980', 'Geburtstag von Anna Muster (1980)', 'Anna Muster (1980)', 'Anna Muster, 1980', 'Anna Muster (* 1980)', 'Geburtstag: Anna Muster (geb. 3.5.1980)', 'Anna Muster *03.05.1980', '🎂 Geburtstag Anna Muster ( 1980 ) ', 'Anna Muster hat Geburtstag (1980)'] as $text) {
+            $this->assertSame('Anna Muster (47. Geburtstag)', $title($text), $text);
+        }
+        $this->assertSame('Jörg Beispiel (100. Geburtstag)', $title('geburtstag Jörg Beispiel (1927)'));
+        $this->assertSame('Neu (Geburt)', $title('Neu (2027)'));
+        $this->assertSame('Opa Muster (18. Todestag)', $title('Todestag Opa Muster († 2009)', 'memorial'));
+        foreach (['Geburtstag Anna Muster', 'Geburtstag (1980)', 'Anna (2030)', 'Anna (1805)', 'Anna 12345', 'Haus 31980', 'Anna (1980) Feier', "\xff 1980"] as $text) {
+            $this->assertSame($text, $title($text));
+        }
+
+        $cals = ['a@group.calendar.google.com' => ['name' => 'Geburtstage', 'role' => 'writer', 'events' => ['anna' => ['id' => 'anna', 'summary' => 'Geburtstag Anna Muster (1980)', 'start' => ['date' => '2027-06-10'], 'end' => ['date' => '2027-06-11']]]]];
+        $this->WithGoogle($cals, function () use ($module): void
+        {
+            $rows = json_decode(IPS_GetProperty($this->id, 'Calendars'), true);
+            $rows[0]['Category'] = 'birthday';
+            IPS_SetProperty($this->id, 'Calendars', json_encode($rows));
+            IPS_ApplyChanges($this->id);
+            PKAL_Synchronize($this->id);
+            $m = (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, '2027-06');
+            $e = array_values(array_filter(array_merge(...array_column($m['days'], 'e')), static fn (array $e): bool => $e['c'] === 'birthday'))[0];
+            $this->assertSame('Anna Muster (47. Geburtstag)', $e['t']);
+            $this->assertSame('Geburtstag Anna Muster (1980)', ((array) $m['ext'])[$e['x']]['title'], 'Zum Bearbeiten der Titel aus Google');
+            $titles = fn (): array => array_column(json_decode(PKAL_GetEvents($this->id, '2027-06-10', '2027-06-10'), true), 'title');
+            IPS_SetProperty($this->id, 'TitleYear', false);
+            IPS_ApplyChanges($this->id);
+            $this->assertSame(['Geburtstag Anna Muster (1980)'], $titles(), 'Abschaltbar');
+            IPS_SetProperty($this->id, 'TitleYear', true);
+            // Ein Eintrag mit "Nur belegt" verrät auch kein Alter
+            $rows[0]['Busy'] = true;
+            IPS_SetProperty($this->id, 'Calendars', json_encode($rows));
+            IPS_ApplyChanges($this->id);
+            $this->assertSame(['Belegt'], $titles());
+        });
+    }
+
+    public function testColors(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $colors = static fn (): array => (array) (new ReflectionMethod($module, 'Colors'))->invoke($module);
+        $this->assertSame([], $colors());
+        foreach (['ColorVacation' => 0xABCDEF, 'ColorSchoolDE' => -1, 'ColorEvent' => 0x1000000] as $name => $value) {
+            IPS_SetProperty($this->id, $name, $value);
+        }
+        IPS_ApplyChanges($this->id);
+        $this->assertSame(['vacation' => '#ABCDEF'], $colors());
+        // Vorgaben im Modul und im Stil der Kachel stimmen überein, jede Farbe ist einstellbar
+        $html = file_get_contents(__DIR__ . '/../KalenderPlus/module.html');
+        $form = file_get_contents(__DIR__ . '/../KalenderPlus/form.json');
+        foreach ((new ReflectionClassConstant($module, 'COLORS'))->getValue() as $name => [$cat, $default]) {
+            $this->assertStringContainsString(sprintf('--%s: #%06x;', $cat, $default), $html);
+            $this->assertStringContainsString('"name": "' . $name . '"', $form);
+        }
+    }
+
+    public function testDoubleWarning(): void
+    {
+        $set = function (array $rows): array
+        {
+            IPS_SetProperty($this->id, 'Calendars', json_encode(array_map(static fn (array $r): array => ['Active' => $r[2] ?? true, 'Name' => $r[0], 'URL' => $r[1]], $rows)));
+            IPS_ApplyChanges($this->id);
+            return $this->element('DoubleWarning');
+        };
+        $a = 'https://calendar.google.com/calendar/ical/eins%40example.org/private-abc/basic.ics';
+        $this->assertFalse($set([['Eins', $a], ['Zwei', str_replace('eins', 'zwei', $a)]])['visible']);
+        $this->assertFalse($set([['Eins', $a], ['Zwei', $a, false]])['visible'], 'Abgeschaltete Zeilen zählen nicht');
+        $warning = $set([['Eins', $a], ['Zwei', " $a "]]);
+        $this->assertTrue($warning['visible']);
+        $this->assertStringContainsString('Eins, Zwei', $warning['caption']);
+        $this->assertStringNotContainsString('private-abc', $warning['caption']);
+        $this->assertStringContainsString('verschiedenen Adressen', $set([['Eins', $a], ['Zwei', str_replace('private-abc', 'public', $a)]])['caption']);
+    }
+
     public function testMigratePage(): void
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);

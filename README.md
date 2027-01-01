@@ -63,6 +63,8 @@ Startansicht und Markierung der Einträge (farbiger Strich, farbiger Text, helle
 
 Der Bereich **Auf einen Blick** über dem Kalender zeigt den nächsten Feiertag, Brückentag, Urlaub, Geburtstag und die nächste Müllabfuhr mit Datum und Abstand, nach Datum sortiert. Was morgen ansteht, ist farbig markiert. Geburtstag und Müllabfuhr erscheinen nur, wenn in den nächsten 180 Tagen etwas eingetragen ist. Auf breiten Kacheln stehen rechts unter **Als Nächstes** deine nächsten fünf Termine und die übrigen Einträge, zum Beispiel Schulferien, Todestage und Jahreszeiten. Termine von heute erscheinen dort, solange sie noch nicht begonnen haben und nicht schon in der Tagesliste darüber stehen, alles andere beginnt mit dem morgigen Tag. Darunter listet **Meine Urlaube** den selbst eingetragenen Urlaub auf, der läuft oder bevorsteht, mit Zeitraum, Urlaubstagen und den freien Tagen am Stück samt angrenzender Wochenenden und Feiertage. Urlaub aus verknüpften Kalendern steht dort nicht. Ein Tipp springt zu dem Tag. Auf schmalen Geräten lässt er sich einklappen. Oben in der Konfiguration legst du fest, welche Karten erscheinen, oder schaltest den Bereich ganz ab. Abgewählte Feiertage, Geburtstage und Müllabfuhren stehen auf breiten Kacheln unter „Als Nächstes“. Als Brückentag erscheint der nächste Vorschlag aus dem Planer, für den noch kein Urlaub eingetragen ist. Die Variablen „Nächster Brückentag“ und „Tage bis Brückentag“ enthalten dasselbe, bei `-1` gibt es keinen. Sind Samstag und Sonntag unter „Arbeitstage“ angehakt, findet das Modul meist keine Brückentage.
 
+Im Bereich **Farben** der Konfiguration lassen sich die Farben für Feiertage, Schulferien, Urlaub, eigene Termine, Geburtstage und die anderen eingebauten Bereiche ändern. „Transparent“ stellt die Vorgabe wieder her.
+
 ## Eigene Seiten
 
 Unter **Eigene Seiten** legst du zusätzliche Reiter an, zum Beispiel „Fußball“, „Müll“ oder „Geburtstage“. Sie stehen neben den Ansichten, auf schmalen Geräten in einer eigenen Zeile. Mit bis zu sechs Seiten bleibt die Kachel übersichtlich, möglich sind 20.
@@ -95,6 +97,8 @@ Der Knopf **Kalender** oben in der Kachel öffnet eine Liste mit einem Kästchen
 
 Diese Verbindung liest nur. Zum Ändern dient der nächste Abschnitt. Wer die Adresse kennt, kann den Kalender lesen. Sie steht verdeckt in der Konfiguration und wird vom Modul nicht ins Log geschrieben. Im Notfall bei Google **Zurücksetzen** wählen. Google liefert Änderungen über diese Adresse teils mit Verzögerung aus.
 
+Steht dieselbe Adresse in zwei Zeilen, zeigt das Modul nur die untere an und weist oben in der Konfiguration darauf hin.
+
 Je Kalender gibt es diese Einstellungen, die bei neuen Kalendern ausgeschaltet sind:
 
 - **Nicht unter Als Nächstes:** Die Termine dieses Kalenders fehlen in der Liste „Als Nächstes“. Kalender mit „Rechts auflisten“ oder auf einer eigenen Seite stehen dort ohnehin nicht doppelt. Gibt es auch bei `.ics`-Dateien.
@@ -103,6 +107,8 @@ Je Kalender gibt es diese Einstellungen, die bei neuen Kalendern ausgeschaltet s
 - **Unverschlüsselt erlauben:** Abgerufen wird sonst nur über `https://`, auch bei Umleitungen. Die Ausnahme ist nur für Kalender im eigenen Heimnetz gedacht.
 
 Unter **Inhalt** legst du fest, was ein Kalender enthält. Ein Kalender mit „Urlaub“ zählt wie eingetragener Urlaub. Termine unter 24 Stunden Dauer mit Uhrzeit zählen dabei als normale Termine.
+
+Bei Kalendern mit dem Inhalt „Geburtstage“ oder „Todestage“ berechnet das Modul das Alter, wenn das Jahr am Ende des Titels steht. Aus „Geburtstag Anna Muster (1980)“ wird 2027 „Anna Muster (47. Geburtstag)“. Der Titel in Google bleibt dabei unverändert, und beim Bearbeiten siehst du ihn mit der Jahreszahl. Ohne Jahreszahl zeigt das Modul den Titel wie eingetragen. Abschalten lässt sich die Erkennung unter „Geburtstage und Todestage“.
 
 ## Google-Termine in der Kachel ändern
 
@@ -168,6 +174,16 @@ Urlaub aus Online-Kalendern und `.ics`-Dateien ändert „Verreist heute“ nie.
 
 Für den Resturlaub den Jahresanspruch eintragen. Übertrag oder Sonderurlaub kommt je Jahr als Korrektur dazu. Gezählt werden nur Tage, die sonst Arbeitstage wären.
 
+## Einstellungen sichern und wiederherstellen
+
+Unten in der Konfiguration, im Bereich **Einstellungen sichern und wiederherstellen**:
+
+- **Einstellungen sichern** lädt eine Datei mit allen übernommenen Einstellungen und den in der Kachel angelegten Einträgen herunter. Kalenderadressen und der Google-Schlüssel fehlen darin. Persönliche Angaben wie Namen, Geburtstage und importierte Kalenderdateien sind enthalten, bewahre die Datei also privat auf.
+- **Sichern mit geheimen Adressen und Google-Schlüssel** ist für einen Umzug oder Notfall gedacht. Wer diese Datei hat, kann deine Kalender lesen und mit dem Schlüssel ändern. Ein Schlüssel aus einem Ordner auf dem Symcon-Rechner ist nicht enthalten, nur ein im Modul ausgewählter.
+- **Wiederherstellen** ersetzt die jetzigen Einstellungen und Einträge aus der Kachel. Termine bei Google bleiben unberührt. Fehlt in der Sicherung eine Kalenderadresse, wird die noch eingetragene weiterverwendet, sonst nennt das Modul die betroffenen Kalender.
+
+Weichen die Schaltregeln der Sicherung von den jetzigen ab, bleiben sie nach dem Wiederherstellen ausgeschaltet, bis du die Variablen geprüft und „Regeln ausführen“ wieder angehakt hast. Eine ungültige Datei ändert nichts. Stelle nur Dateien wieder her, die du selbst erstellt hast.
+
 ## Sicherheit
 
 - **Keine Zugangsdaten auf GitHub:** Die Schlüsseldatei und die privaten iCal-Adressen gehören nur in die Konfiguration der Instanz, niemals in dieses Repository. Ist eine Adresse doch öffentlich geworden, sie bei Google sofort **zurücksetzen**. Einen öffentlich gewordenen Schlüssel sofort in der Google Cloud Console löschen.
@@ -203,6 +219,8 @@ PKAL_GetVacationBalance($id, 2027);                   // JSON: total, taken, pla
 PKAL_GetBridgeDays($id, 2027);                        // JSON-Liste der Vorschläge
 PKAL_Synchronize($id);                                // Kalender sofort abrufen
 PKAL_TestGoogle($id);                                 // zeigt je Google-Kalender, ob er änderbar ist
+PKAL_ExportSettings($id, false);                      // string: Sicherung als JSON, mit true samt geheimer Adressen und Schlüssel
+PKAL_RestoreSettings($id, $json);                     // string: Meldung, ersetzt alle Einstellungen und Einträge aus der Kachel
 ```
 
 ## Hinweise zu den Daten

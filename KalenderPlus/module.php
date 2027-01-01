@@ -34,6 +34,24 @@ class KalenderPlus extends IPSModuleStrict
     /** Stand der Konfiguration, siehe Migrate() */
     private const CONFIG_VERSION = 8;
     private const CARDS = ['holiday' => 'CardHoliday', 'bridge' => 'CardBridge', 'vacation' => 'CardVacation', 'birthday' => 'CardBirthday', 'waste' => 'CardWaste', 'side' => 'CardSide'];
+    /** Farben der eingebauten Bereiche mit ihren Vorgaben, wie sie auch in module.html stehen */
+    private const COLORS = [
+        'ColorHolidayDE' => ['holiday_de', 0xDC2626],
+        'ColorHolidayTH' => ['holiday_th', 0x7C3AED],
+        'ColorFree' => ['holiday_own', 0xBE185D],
+        'ColorVacation' => ['vacation', 0x059669],
+        'ColorSchoolDE' => ['school', 0xD97706],
+        'ColorSchoolTH' => ['school_th', 0xB45309],
+        'ColorEvent' => ['event', 0x3B82F6],
+        'ColorWaste' => ['waste', 0x92400E],
+        'ColorBirthday' => ['birthday', 0xDB2777],
+        'ColorMemorial' => ['memorial', 0x64748B],
+        'ColorSeason' => ['season', 0x65A30D],
+        'ColorSpecial' => ['special', 0x0891B2]
+    ];
+    private const LISTS = ['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Reminders', 'Rules', 'Pages'];
+    private const BACKUP = 'kalender-plus-sicherung';
+
     /** Einträge aus dem Modul, die sich für eigene Seiten wählen lassen, dazu kommt jeder verknüpfte Kalender */
     private const PAGE_KINDS = ['event' => 'Eigene Termine', 'vacation' => 'Eigener Urlaub', 'birthday' => 'Geburtstage', 'memorial' => 'Todestage', 'waste' => 'Eigene Müllabfuhr',
         'holiday' => 'Feiertage', 'school' => 'Schulferien', 'special' => 'Jahreszeiten und besondere Tage'];
@@ -55,6 +73,9 @@ class KalenderPlus extends IPSModuleStrict
         foreach (['SeasonMode' => 0, 'SyncInterval' => 60] as $name => $default) {
             $this->RegisterPropertyInteger($name, $default);
         }
+        foreach (self::COLORS as $name => [, $default]) {
+            $this->RegisterPropertyInteger($name, $default);
+        }
         $this->RegisterPropertyFloat('VacationDays', 30);
         $this->RegisterPropertyString('ReminderFrom', '07:00');
         $this->RegisterPropertyString('ReminderTo', '22:00');
@@ -64,13 +85,14 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('State', 'RP');
         $this->RegisterPropertyString('DefaultView', 'month');
         $this->RegisterPropertyBoolean('ShowNext', true);
+        $this->RegisterPropertyBoolean('TitleYear', true);
         foreach (self::CARDS as $name) {
             $this->RegisterPropertyBoolean($name, true);
         }
         $this->RegisterPropertyString('MarkStyle', 'bar');
         $this->RegisterPropertyInteger('EntryHeight', 22);
         $this->RegisterPropertyString('SideTitle', 'Ausgewählte Termine');
-        foreach (['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Rules', 'Pages'] as $name) {
+        foreach (array_diff(self::LISTS, ['Reminders']) as $name) {
             $this->RegisterPropertyString($name, '[]');
         }
 
@@ -219,6 +241,7 @@ class KalenderPlus extends IPSModuleStrict
         $account = Google::account($google['key']);
         $plain = array_column(array_filter($this->Sources(), static fn (array $s): bool => !$s['file'] && self::IsPlainHttp($s['data'])), 'name');
         $names = $this->NameWarning();
+        $double = $this->DoubleWarning();
         foreach ($form['elements'] as &$element) {
             foreach ($element['items'] ?? [] as $i => $item) {
                 if (($item['name'] ?? '') === 'Pages') {
@@ -237,6 +260,10 @@ class KalenderPlus extends IPSModuleStrict
             if (($element['name'] ?? '') === 'KeyWarning' && $account === '' && $this->WantsGoogle()) {
                 $element['visible'] = true;
                 $element['caption'] .= ' ' . $google['error'];
+            }
+            if (($element['name'] ?? '') === 'DoubleWarning' && $double !== '') {
+                $element['visible'] = true;
+                $element['caption'] = $double;
             }
             if (($element['name'] ?? '') === 'NameWarning' && $names !== '') {
                 $element['visible'] = true;
@@ -547,13 +574,168 @@ class KalenderPlus extends IPSModuleStrict
         }
     }
 
+    // --- Sicherung ------------------------------------------------------------------------------
+
+    /**
+     * Alle Einstellungen und die in der Kachel angelegten Einträge als JSON.
+     * Ohne $WithSecrets fehlen Kalenderadressen und Google-Schlüssel, die Adressen sind durch eine Kennung ersetzt.
+     */
+    public function ExportSettings(bool $WithSecrets): string
+    {
+        $settings = json_decode(IPS_GetConfiguration($this->InstanceID), true);
+        if (!$WithSecrets) {
+            unset($settings['GoogleKey']);
+            $rows = $this->Rows('Calendars');
+            foreach ($rows as &$row) {
+                $url = trim((string) ($row['URL'] ?? ''));
+                $row['URL'] = '';
+                $row['Id'] = $url === '' ? '' : self::CalendarId(self::SourceKey('Calendars', $url));
+            }
+            unset($row);
+            $settings['Calendars'] = json_encode($rows);
+        }
+        return json_encode(['type' => self::BACKUP, 'config' => self::CONFIG_VERSION, 'created' => date('Y-m-d H:i'), 'secrets' => $WithSecrets,
+            'settings' => $settings, 'entries' => (object) $this->Entries()], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /** Stellt eine Sicherung wieder her. $Data ist der Inhalt der Datei, auch base64-kodiert aus dem Formular. Liefert eine Meldung für den Benutzer. */
+    public function RestoreSettings(string $Data): string
+    {
+        try {
+            [$settings, $entries, $notes] = $this->ReadBackup($Data);
+        } catch (Throwable $e) {
+            return 'Es wurde nichts geändert. ' . ($e instanceof RuntimeException || $e instanceof InvalidArgumentException ? $e->getMessage() : 'Die Datei ist beschädigt.');
+        }
+        // Erst wenn alles geprüft ist, wird etwas geschrieben
+        $this->EditEntries(static fn (array $list): array => $entries);
+        foreach ($settings as $name => $value) {
+            IPS_SetProperty($this->InstanceID, $name, $value);
+        }
+        IPS_ApplyChanges($this->InstanceID);
+        $this->LogMessage('Einstellungen aus einer Sicherung wiederhergestellt', KL_NOTIFY);
+        $this->ReloadForm();
+        return implode("\n", ['Die Einstellungen und ' . count($entries) . ' Einträge aus der Kachel sind wiederhergestellt.', ...$notes]);
+    }
+
+    /** @return array{0:array,1:array,2:array} geprüfte Einstellungen, Einträge und Hinweise */
+    private function ReadBackup(string $data): array
+    {
+        if (strlen($data) > 4 * self::MAX_DOWNLOAD) {
+            throw new RuntimeException('Die Datei ist zu groß.');
+        }
+        $data = trim($data);
+        if ($data !== '' && $data[0] !== '{') {
+            $data = (string) base64_decode($data, true);
+        }
+        $file = json_decode($data, true, 8);
+        if (!is_array($file) || ($file['type'] ?? '') !== self::BACKUP || !is_array($file['settings'] ?? null) || !is_array($file['entries'] ?? null) || !is_int($file['config'] ?? null)) {
+            throw new RuntimeException('Bitte eine Datei auswählen, die mit "Einstellungen sichern" erstellt wurde.');
+        }
+        if ($file['config'] > self::CONFIG_VERSION) {
+            throw new RuntimeException('Die Sicherung stammt aus einer neueren Version des Moduls. Bitte zuerst das Modul aktualisieren.');
+        }
+        $new = $this->Migrate(json_encode(['configuration' => (object) $file['settings'], 'attributes' => ['ConfigVersion' => $file['config']]], JSON_PRESERVE_ZERO_FRACTION));
+        $read = $new === '' ? $file['settings'] : json_decode($new, true)['configuration'];
+
+        $now = json_decode(IPS_GetConfiguration($this->InstanceID), true);
+        $settings = [];
+        foreach ($now as $name => $old) {
+            if (!array_key_exists($name, $read)) {
+                continue;
+            }
+            // Symcon schreibt ganze Kommazahlen je nach Version mit oder ohne Nachkommastelle
+            [$value, $old] = $name === 'VacationDays' && (is_int($read[$name]) || is_float($read[$name])) ? [(float) $read[$name], (float) $old] : [$read[$name], $old];
+            if (gettype($value) !== gettype($old)) {
+                throw new RuntimeException('Die Einstellung ' . $name . ' in der Datei ist ungültig.');
+            }
+            if (in_array($name, self::LISTS, true)) {
+                $value = $this->CleanList($name, $value);
+            }
+            $settings[$name] = $value;
+        }
+        $entries = [];
+        foreach (array_slice($file['entries'], 0, 5000, true) as $id => $entry) {
+            if (!is_array($entry) || array_filter($entry, 'is_array') || !preg_match('/^e[0-9a-zA-Z]{1,40}$/D', (string) $id)) {
+                throw new RuntimeException('Ein Eintrag in der Datei ist ungültig.');
+            }
+            $entries[$id] = $this->CleanEntry($entry);
+        }
+
+        $notes = [];
+        if (isset($settings['Calendars'])) {
+            [$settings['Calendars'], $missing] = $this->FillAddresses($settings['Calendars']);
+            if ($missing) {
+                $notes[] = 'Bei diesen Kalendern fehlt noch die Adresse: ' . implode(', ', $missing) . '.';
+            }
+        }
+        // Nummern von Variablen können auf einem anderen System etwas ganz anderes schalten
+        if (($settings['RulesEnabled'] ?? false) && json_decode($settings['Rules'] ?? '[]', true) != $this->Rows('Rules')) {
+            $settings['RulesEnabled'] = false;
+            $notes[] = 'Die Regeln unter "Termine schalten Geräte" sind zur Sicherheit ausgeschaltet. Bitte die Variablen prüfen und "Regeln ausführen" wieder anhaken.';
+        }
+        return [$settings, $entries, $notes];
+    }
+
+    /** Listen dürfen nur Zeilen mit einfachen Werten enthalten. */
+    private function CleanList(string $name, string $json): string
+    {
+        $rows = json_decode($json, true, 4);
+        if (!is_array($rows) || !array_is_list($rows) || count($rows) > 2000) {
+            throw new RuntimeException('Die Liste ' . $name . ' in der Datei ist ungültig.');
+        }
+        foreach ($rows as $row) {
+            if (!is_array($row) || array_filter($row, 'is_array')) {
+                throw new RuntimeException('Die Liste ' . $name . ' in der Datei ist ungültig.');
+            }
+        }
+        return json_encode($rows, JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /** Setzt bei einer Sicherung ohne Adressen die hier noch eingetragenen wieder ein. @return array{0:string,1:array} */
+    private function FillAddresses(string $json): array
+    {
+        $known = [];
+        foreach ($this->Rows('Calendars') as $row) {
+            $url = trim((string) ($row['URL'] ?? ''));
+            if ($url !== '') {
+                $known[self::CalendarId(self::SourceKey('Calendars', $url))] = $url;
+            }
+        }
+        $missing = [];
+        $rows = json_decode($json, true);
+        foreach ($rows as &$row) {
+            if (trim((string) ($row['URL'] ?? '')) === '') {
+                $row['URL'] = $known[(string) ($row['Id'] ?? '')] ?? '';
+                if ($row['URL'] === '') {
+                    $missing[] = trim((string) ($row['Name'] ?? '')) ?: 'Ohne Namen';
+                }
+            }
+            unset($row['Id']);
+        }
+        unset($row);
+        return [json_encode($rows), $missing];
+    }
+
+    /** Selbst gewählte Farben der eingebauten Bereiche, nur was von der Vorgabe abweicht. Transparent steht für die Vorgabe. */
+    private function Colors(): object
+    {
+        $r = [];
+        foreach (self::COLORS as $name => [$cat, $default]) {
+            $color = $this->ReadPropertyInteger($name);
+            if ($color >= 0 && $color <= 0xFFFFFF && $color !== $default) {
+                $r[$cat] = sprintf('#%06X', $color);
+            }
+        }
+        return (object) $r;
+    }
+
     // --- Kachel --------------------------------------------------------------------------------
 
     public function GetVisualizationTile(): string
     {
         $flags = JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT;
         $view = $this->ReadPropertyString('DefaultView');
-        $messages = [['type' => 'init', 'view' => $view, 'id' => $this->InstanceID]];
+        $messages = [['type' => 'init', 'view' => $view, 'id' => $this->InstanceID, 'colors' => $this->Colors()]];
         if ($view === 'year') {
             $messages[] = $this->YearPayload((int) date('Y'));
         } elseif ($view === 'plan') {
@@ -699,6 +881,7 @@ class KalenderPlus extends IPSModuleStrict
             'edit'   => $this->ReadPropertyBoolean('TileEdit'),
             'mark'   => $this->ReadPropertyString('MarkStyle'),
             'height' => max(18, min(22, $this->ReadPropertyInteger('EntryHeight'))),
+            'colors' => $this->Colors(),
             'season' => Holidays::season($today, $this->ReadPropertyInteger('SeasonMode') === 1, $this->Zone()),
             'stats'  => $stats,
             'days'   => $days,
@@ -903,13 +1086,7 @@ class KalenderPlus extends IPSModuleStrict
                     $dayOfMonth = checkdate($p['month'], $p['day'], $y) ? $p['day'] : 28;
                     $d = sprintf('%04d-%02d-%02d', $y, $p['month'], $dayOfMonth);
                     $age = $y - $p['year'];
-                    $title = $p['name'];
-                    if ($p['year'] > 0 && $age > 0) {
-                        $title .= $cat === 'birthday' ? " ($age. Geburtstag)" : " ($age. Todestag)";
-                    } elseif ($p['year'] > 0) {
-                        $title .= $cat === 'birthday' ? ' (Geburt)' : ' (verstorben)';
-                    }
-                    $add($cat, $title, $d, $d);
+                    $add($cat, $p['year'] > 0 ? self::AgeTitle($cat, $p['name'], $age) : $p['name'], $d, $d);
                 }
             }
         }
@@ -941,6 +1118,7 @@ class KalenderPlus extends IPSModuleStrict
 
         $cache = $this->Cache()['cals'] ?? [];
         $editable = $this->ReadPropertyBoolean('TileEdit') && $this->GoogleKey()['key'] !== '';
+        $titleYear = $this->ReadPropertyBoolean('TitleYear');
         foreach ($this->Sources() as $key => $source) {
             foreach ($cache[$key]['ev'] ?? [] as $ev) {
                 $extra = ['color' => $source['color'], 'source' => $source['name'], 'calendar' => self::CalendarId($key)];
@@ -958,6 +1136,14 @@ class KalenderPlus extends IPSModuleStrict
                     $title = 'Belegt';
                 }
                 $cat = $source['cat'];
+                if ($titleYear && in_array($cat, ['birthday', 'memorial'], true) && !$source['busy']) {
+                    $aged = self::TitleWithAge($cat, $title, (int) ($ev['a'] ? substr($ev['s'], 0, 4) : date('Y', $ev['s'])));
+                    if ($aged !== $title && $internal) {
+                        // Regeln und Erinnerungen suchen weiter im ursprünglichen Titel
+                        $extra['match'] = $title;
+                    }
+                    $title = $aged;
+                }
                 if ($ev['a']) {
                     $add($cat, $title, $ev['s'], $ev['e'], $extra);
                     continue;
@@ -974,6 +1160,23 @@ class KalenderPlus extends IPSModuleStrict
             }
         }
         return $r;
+    }
+
+    private static function AgeTitle(string $cat, string $name, int $age): string
+    {
+        return $name . ($cat === 'birthday' ? ($age > 0 ? " ($age. Geburtstag)" : ' (Geburt)') : ($age > 0 ? " ($age. Todestag)" : ' (verstorben)'));
+    }
+
+    /** Aus "Geburtstag Anna Muster (1980)" wird im Jahr 2027 "Anna Muster (47. Geburtstag)". Ohne passende Jahreszahl am Ende bleibt der Titel. */
+    private static function TitleWithAge(string $cat, string $title, int $year): string
+    {
+        if (!preg_match('/^(.*?)[\s,;]*(?<![\d.\/-])[(\[]?\s*(?:\*|†|geb\.?|geboren|gest\.?|gestorben|Jahrgang)?\s*(?:\d{1,2}\.\s?\d{1,2}\.\s?)?((?:18|19|20)\d\d)\s*[)\]]?\s*$/iu', $title, $m)) {
+            return $title;
+        }
+        $age = $year - (int) $m[2];
+        $name = (string) preg_replace(['/^\P{L}*(?:Geburtstag|Todestag)(?:\s+von)?(?![\p{L}\d])[\s:–-]*/iu', '/\s+hat\s+Geburtstag$/iu'], '', $m[1]);
+        $name = trim($name, " \t,;:-");
+        return $age < 0 || $age > 130 || !preg_match('/\p{L}/u', $name) ? $title : self::AgeTitle($cat, $name, $age);
     }
 
     /** @return array<string,array<string,array>> Datum => Kategorie => Einträge */
@@ -1346,7 +1549,8 @@ class KalenderPlus extends IPSModuleStrict
     }
 
     /** Prüft und speichert einen Eintrag. Mit bekannter "id" wird er geändert. */
-    private function SaveEntry(array $in): string
+    /** Prüft einen Eintrag aus der Kachel oder einer Sicherung und bringt ihn in die gespeicherte Form. */
+    private function CleanEntry(array $in): array
     {
         $text = static fn (string $key, int $max): string => mb_substr(trim((string) ($in[$key] ?? '')), 0, $max);
         $cat = $text('cat', 20);
@@ -1383,7 +1587,7 @@ class KalenderPlus extends IPSModuleStrict
         }
         $title = $text('title', 120);
         $clock = static fn (int $m): string => sprintf('%02d:%02d', intdiv($m, 60), $m % 60);
-        $entry = [
+        return [
             'cat'      => $cat,
             'title'    => $title !== '' ? $title : ['event' => 'Termin', 'vacation' => 'Urlaub', 'waste' => 'Müllabfuhr', 'holiday_own' => 'Freier Tag'][$cat],
             'from'     => $from,
@@ -1398,7 +1602,12 @@ class KalenderPlus extends IPSModuleStrict
             'awayTo'   => $awayTo === $to ? '' : $awayTo,
             'location' => $cat === 'event' ? $text('location', 120) : ''
         ];
-        $id = $text('id', 20);
+    }
+
+    private function SaveEntry(array $in): string
+    {
+        $entry = $this->CleanEntry($in);
+        $id = mb_substr(trim((string) ($in['id'] ?? '')), 0, 20);
         $this->EditEntries(function (array $list) use (&$id, $entry): array
         {
             if ($id === '') {
@@ -2154,6 +2363,39 @@ class KalenderPlus extends IPSModuleStrict
             $r[] = 'Mehrere aktive Kalender haben denselben Namen: ' . implode(', ', $double) . '. Eine Schaltregel kann sie nicht unterscheiden.';
         }
         return $r ? implode(' ', $r) . ' Bitte jedem Kalender und jeder .ics-Datei einen eigenen Namen geben.' : '';
+    }
+
+    /** Hinweis auf Kalender, die mehrfach eingetragen sind. Nennt nur Namen, nie die geheime Adresse. */
+    private function DoubleWarning(): string
+    {
+        $same = [];
+        $google = [];
+        foreach (['Calendars' => 'URL', 'Files' => 'Data'] as $property => $field) {
+            foreach ($this->Rows($property) as $row) {
+                $data = trim((string) ($row[$field] ?? ''));
+                if (!($row['Active'] ?? true) || $data === '') {
+                    continue;
+                }
+                $name = trim((string) ($row['Name'] ?? '')) ?: 'Ohne Namen';
+                $same[self::SourceKey($property, $data)][] = $name;
+                $gid = $field === 'URL' ? mb_strtolower(Google::calendarId($data)) : '';
+                if ($gid !== '') {
+                    $google[$gid][self::SourceKey($property, $data)] = $name;
+                }
+            }
+        }
+        $r = [];
+        foreach ($same as $names) {
+            if (count($names) > 1) {
+                $r[] = 'Dieselbe Adresse oder Datei steht in mehreren Zeilen: ' . implode(', ', $names) . '. Angezeigt wird nur die letzte Zeile mit ihrem Namen und ihrer Farbe (' . end($names) . ').';
+            }
+        }
+        foreach ($google as $names) {
+            if (count($names) > 1) {
+                $r[] = 'Derselbe Google-Kalender ist mit verschiedenen Adressen eingetragen: ' . implode(', ', $names) . '. Seine Termine erscheinen dadurch mehrfach.';
+            }
+        }
+        return $r ? implode(' ', $r) . ' Bitte die überzählige Zeile löschen oder ihre Adresse berichtigen.' : '';
     }
 
     /** Aktive Online-Kalender und Dateien */

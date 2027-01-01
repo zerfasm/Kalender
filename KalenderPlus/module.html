@@ -146,7 +146,7 @@
   .col { border-left: 1px solid var(--line); }
   .col.off { background: var(--soft); }
   .rule { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
-  .clock { position: absolute; left: 0; right: 0; border-top: 2px solid var(--holiday_de); z-index: 2; }
+  .clock { position: absolute; left: 0; right: 0; border-top: 2px solid #dc2626; z-index: 2; }
   .block { position: absolute; overflow: hidden; border-radius: 4px; padding: 1px 5px; font-size: 11px; line-height: 14px; border-left: 3px solid var(--c); background: color-mix(in srgb, var(--c) 22%, var(--bg)); overflow-wrap: anywhere; }
   /* Wählbare Markierung. --ct und --cs sind auf Lesbarkeit geprüfte Textfarben, siehe colour() */
   [data-mark=text] .chip, [data-mark=soft] .chip, [data-mark=solid] .chip, [data-mark=frame] .chip { padding: 0 5px; border-radius: 4px; }
@@ -1421,8 +1421,21 @@
     box.appendChild(ul);
   }
 
+  /** Farben aus der Konfiguration, ohne Eintrag gilt die Vorgabe oben im Stil */
+  var colors = '{}';
+  function setColors(list) {
+    if (JSON.stringify(list) === colors) return;
+    colors = JSON.stringify(list);
+    Object.keys(LABEL).forEach(function (c) {
+      if (/^#[0-9A-F]{6}$/i.test(list[c] || '')) { document.documentElement.style.setProperty('--' + c, list[c]); } else { document.documentElement.style.removeProperty('--' + c); }
+    });
+    shades = {};
+    if (selected && cache[key()]) render();
+  }
+
   window.handleMessage = function (data) {
     var m = typeof data === 'string' ? JSON.parse(data) : data;
+    if (m.colors) setColors(m.colors);
     if (m.type === 'init') {
       if (VIEWS.some(function (v) { return v[0] === m.view; })) mode = m.view;
       store = 'kalenderplus-' + m.id;

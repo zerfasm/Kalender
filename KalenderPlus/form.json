@@ -18,6 +18,14 @@
         },
         {
             "type": "Label",
+            "name": "DoubleWarning",
+            "bold": true,
+            "color": 12582912,
+            "visible": false,
+            "caption": ""
+        },
+        {
+            "type": "Label",
             "name": "KeyWarning",
             "bold": true,
             "color": 12582912,
@@ -147,6 +155,108 @@
                 {
                     "caption": "Groß (22 Pixel)",
                     "value": 22
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Farben",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Farben der eingebauten Bereiche. Verknüpfte Kalender und Dateien haben ihre eigene Farbe in der jeweiligen Liste. Transparent stellt die Vorgabe wieder her."
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorHolidayDE",
+                            "caption": "Feiertage Deutschland",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorHolidayTH",
+                            "caption": "Feiertage Thailand",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorFree",
+                            "caption": "Freie Tage",
+                            "width": "220px"
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorVacation",
+                            "caption": "Urlaub",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorSchoolDE",
+                            "caption": "Schulferien",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorSchoolTH",
+                            "caption": "Schulferien Thailand",
+                            "width": "220px"
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorEvent",
+                            "caption": "Eigene Termine",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorWaste",
+                            "caption": "Eigene Müllabfuhr",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorBirthday",
+                            "caption": "Geburtstage",
+                            "width": "220px"
+                        }
+                    ]
+                },
+                {
+                    "type": "RowLayout",
+                    "items": [
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorMemorial",
+                            "caption": "Todestage",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorSeason",
+                            "caption": "Jahreszeiten",
+                            "width": "220px"
+                        },
+                        {
+                            "type": "SelectColor",
+                            "name": "ColorSpecial",
+                            "caption": "Besondere Tage",
+                            "width": "220px"
+                        }
+                    ]
                 }
             ]
         },
@@ -915,6 +1025,11 @@
                     "caption": "Ohne Jahreszahl (z. B. 24.05.) wird kein Alter berechnet."
                 },
                 {
+                    "type": "CheckBox",
+                    "name": "TitleYear",
+                    "caption": "Alter aus der Jahreszahl im Titel berechnen, z. B. \"Geburtstag Anna Muster (1980)\" aus Google oder einer .ics-Datei"
+                },
+                {
                     "type": "List",
                     "name": "Birthdays",
                     "caption": "Geburtstage",
@@ -1418,6 +1533,41 @@
                 }
             ],
             "values": []
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Einstellungen sichern und wiederherstellen",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Die Sicherung enthält alle übernommenen Einstellungen und die in der Kachel angelegten Einträge, also auch Namen, Geburtstage und importierte Kalenderdateien. Bewahre sie privat auf."
+                },
+                {
+                    "type": "Button",
+                    "caption": "Einstellungen sichern",
+                    "download": "kalender-plus-sicherung.json",
+                    "onClick": "echo 'data:application/json;base64,' . base64_encode(PKAL_ExportSettings($id, false));"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Sichern mit geheimen Adressen und Google-Schlüssel",
+                    "download": "kalender-plus-sicherung-geheim.json",
+                    "confirm": "Wer diese Datei hat, kann deine Kalender lesen und mit dem Google-Schlüssel auch ändern. Lade sie nie zu GitHub hoch. Trotzdem erstellen?",
+                    "onClick": "echo 'data:application/json;base64,' . base64_encode(PKAL_ExportSettings($id, true));"
+                },
+                {
+                    "type": "SelectFile",
+                    "name": "BackupFile",
+                    "caption": "Sicherung auswählen",
+                    "extensions": ".json"
+                },
+                {
+                    "type": "Button",
+                    "caption": "Wiederherstellen",
+                    "confirm": "Die jetzigen Einstellungen und alle in der Kachel angelegten Einträge werden durch die Sicherung ersetzt. Google-Termine bleiben unberührt. Fortfahren?",
+                    "onClick": "echo PKAL_RestoreSettings($id, $BackupFile);"
+                }
+            ]
         }
     ],
     "status": [
