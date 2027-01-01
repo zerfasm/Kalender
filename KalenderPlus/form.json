@@ -1027,7 +1027,7 @@
                 {
                     "type": "CheckBox",
                     "name": "TitleYear",
-                    "caption": "Alter aus der Jahreszahl im Titel berechnen, z. B. \"Geburtstag Anna Muster (1980)\" aus Google oder einer .ics-Datei"
+                    "caption": "Geburtstag oder Todestag mit Jahreszahl im Titel erkennen, z. B. \"Geburtstag Anna Muster (1980)\" oder \"Todestag Hans Muster (2024)\""
                 },
                 {
                     "type": "List",

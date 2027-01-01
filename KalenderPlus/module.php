@@ -1137,6 +1137,11 @@ class KalenderPlus extends IPSModuleStrict
                 }
                 $cat = $source['cat'];
                 if ($titleYear && in_array($cat, ['birthday', 'memorial'], true) && !$source['busy']) {
+                    // Geburts- und Todestage dürfen im selben Kalender stehen, das Wort im Titel entscheidet
+                    $cat = self::TitleCategory($cat, $title);
+                    if ($cat !== $source['cat']) {
+                        unset($extra['color']);
+                    }
                     $aged = self::TitleWithAge($cat, $title, (int) ($ev['a'] ? substr($ev['s'], 0, 4) : date('Y', $ev['s'])));
                     if ($aged !== $title && $internal) {
                         // Regeln und Erinnerungen suchen weiter im ursprünglichen Titel
@@ -1165,6 +1170,14 @@ class KalenderPlus extends IPSModuleStrict
     private static function AgeTitle(string $cat, string $name, int $age): string
     {
         return $name . ($cat === 'birthday' ? ($age > 0 ? " ($age. Geburtstag)" : ' (Geburt)') : ($age > 0 ? " ($age. Todestag)" : ' (verstorben)'));
+    }
+
+    private static function TitleCategory(string $cat, string $title): string
+    {
+        if (!preg_match('/(?<!\p{L})(Geburtstag|Todestag)(?!\p{L})/iu', $title, $m)) {
+            return $cat;
+        }
+        return strtolower($m[1]) === 'todestag' ? 'memorial' : 'birthday';
     }
 
     /** Aus "Geburtstag Anna Muster (1980)" wird im Jahr 2027 "Anna Muster (47. Geburtstag)". Ohne passende Jahreszahl am Ende bleibt der Titel. */

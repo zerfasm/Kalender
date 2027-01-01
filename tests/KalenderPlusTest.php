@@ -877,7 +877,14 @@ class KalenderPlusTest extends TestCaseSymconValidation
             $this->assertSame($text, $title($text));
         }
 
-        $cals = ['a@group.calendar.google.com' => ['name' => 'Geburtstage', 'role' => 'writer', 'events' => ['anna' => ['id' => 'anna', 'summary' => 'Geburtstag Anna Muster (1980)', 'start' => ['date' => '2027-06-10'], 'end' => ['date' => '2027-06-11']]]]];
+        $cat = static fn (string $title, string $cat): string => (new ReflectionMethod($module, 'TitleCategory'))->invoke($module, $cat, $title);
+        $this->assertSame('memorial', $cat('Todestag Hans Muster (2024)', 'birthday'));
+        $this->assertSame('birthday', $cat('Geburtstag Anna Muster (1980)', 'memorial'));
+        $this->assertSame('memorial', $cat('Hans Muster (2024)', 'memorial'));
+        $this->assertSame('birthday', $cat('Todestagung (2024)', 'birthday'));
+
+        $cals = ['a@group.calendar.google.com' => ['name' => 'Geburtstage', 'role' => 'writer', 'events' => ['anna' => ['id' => 'anna', 'summary' => 'Geburtstag Anna Muster (1980)', 'start' => ['date' => '2027-06-10'], 'end' => ['date' => '2027-06-11']],
+            'hans' => ['id' => 'hans', 'summary' => 'Todestag Hans Muster (2024)', 'start' => ['date' => '2027-06-12'], 'end' => ['date' => '2027-06-13']]]]];
         $this->WithGoogle($cals, function () use ($module): void
         {
             $rows = json_decode(IPS_GetProperty($this->id, 'Calendars'), true);
@@ -894,6 +901,12 @@ class KalenderPlusTest extends TestCaseSymconValidation
             IPS_ApplyChanges($this->id);
             $this->assertSame(['Geburtstag Anna Muster (1980)'], $titles(), 'Abschaltbar');
             IPS_SetProperty($this->id, 'TitleYear', true);
+            IPS_ApplyChanges($this->id);
+            $collect = fn (string $d, bool $internal = false): array => (new ReflectionMethod($module, 'Collect'))->invoke($module, $d, $d, $internal);
+            $hans = array_values(array_filter($collect('2027-06-12', true), static fn (array $e): bool => isset($e['calendar'])))[0];
+            $this->assertSame(['memorial', 'Hans Muster (3. Todestag)', 'Todestag Hans Muster (2024)'], [$hans['cat'], $hans['title'], $hans['match']]);
+            $this->assertArrayNotHasKey('color', $hans, 'Farbe der Todestage statt der Kalenderfarbe');
+            $this->assertSame('birthday', array_values(array_filter($collect('2027-06-10'), static fn (array $e): bool => isset($e['calendar'])))[0]['cat']);
             // Ein Eintrag mit "Nur belegt" verrät auch kein Alter
             $rows[0]['Busy'] = true;
             IPS_SetProperty($this->id, 'Calendars', json_encode($rows));
