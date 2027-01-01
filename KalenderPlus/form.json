@@ -100,7 +100,7 @@
                 {
                     "type": "CheckBox",
                     "name": "CardSide",
-                    "caption": "Rechts aufgelistete Termine"
+                    "caption": "Nächster Termin aus Liste rechts oder eigener Seite"
                 }
             ]
         },
@@ -1080,6 +1080,24 @@
                             }
                         },
                         {
+                            "name": "Page",
+                            "caption": "Eigene Seite",
+                            "width": "110px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "NotNext",
+                            "caption": "Nicht unter Als Nächstes",
+                            "width": "190px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
                             "name": "Busy",
                             "caption": "Nur belegt anzeigen",
                             "width": "160px",
@@ -1104,6 +1122,12 @@
                     "name": "SideTitle",
                     "width": "400px",
                     "caption": "Überschrift der Liste \"Rechts auflisten\""
+                },
+                {
+                    "type": "ValidationTextBox",
+                    "name": "PageTitle",
+                    "width": "400px",
+                    "caption": "Überschrift der eigenen Seite (Reiter neben Planer)"
                 },
                 {
                     "type": "NumberSpinner",
@@ -1239,6 +1263,24 @@
                             "add": 9133302,
                             "edit": {
                                 "type": "SelectColor"
+                            }
+                        },
+                        {
+                            "name": "Page",
+                            "caption": "Eigene Seite",
+                            "width": "110px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "NotNext",
+                            "caption": "Nicht unter Als Nächstes",
+                            "width": "190px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
                             }
                         },
                         {

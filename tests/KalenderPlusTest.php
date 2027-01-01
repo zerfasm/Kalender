@@ -667,7 +667,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
     public function testSideList(): void
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);
-        $list = static fn (string $today): ?array => (new ReflectionMethod($module, 'SideList'))->invoke($module, $today);
+        $list = static fn (string $today): ?array => (new ReflectionMethod($module, 'PickList'))->invoke($module, $today, 'side');
         $this->assertNull($list('2027-06-01'));
         $cals = [
             'a@group.calendar.google.com' => ['name' => 'Liga', 'role' => 'writer', 'events' => [
@@ -700,6 +700,37 @@ class KalenderPlusTest extends TestCaseSymconValidation
             $this->assertSame('', $r['list'][1]['l']);
             $this->assertSame('Ausgewählte Termine', $r['title']);
         });
+    }
+
+    public function testSoon(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $list = static fn (string $today): array => array_map(static fn (array $e): array => [$e['title'], $e['date'], $e['h'], $e['days']], (new ReflectionMethod($module, 'Soon'))->invoke($module, $today));
+        $files = [
+            self::fileRow('Privat', 'event', self::calendar("DTSTART:20270610T080000Z\r\nDTEND:20270610T090000Z\r\nSUMMARY:Arzt")),
+            self::fileRow('Training', 'event', self::calendar("DTSTART;TZID=Europe/Berlin:20270601T180000\r\nDTEND;TZID=Europe/Berlin:20270601T190000\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Training")),
+            self::fileRow('Abfall', 'waste', self::calendar("DTSTART;VALUE=DATE:20270609\r\nSUMMARY:Tonne"))
+        ];
+        $set = function (array $files): void
+        {
+            IPS_SetProperty($this->id, 'Files', json_encode($files));
+            IPS_ApplyChanges($this->id);
+            PKAL_Synchronize($this->id);
+        };
+        $set($files);
+        $module->RequestAction('SaveEntry', json_encode(['cat' => 'event', 'title' => 'Eigener', 'from' => '2027-06-10', 'to' => '2027-06-11']));
+        $r = $list('2027-06-08');
+        $this->assertSame([['Training', '2027-06-08', '18:00', 0], ['Eigener', '2027-06-10', '', 2], ['Arzt', '2027-06-10', '10:00', 2], ['Training', '2027-06-15', '18:00', 7]], array_slice($r, 0, 4));
+        $this->assertCount(10, $r, 'Höchstens acht je Kalender, keine Müllabfuhr');
+        $this->assertSame('Training', $list('2027-06-11')[0][0], 'Bereits Begonnenes fehlt');
+        $page = static fn (): ?array => (new ReflectionMethod($module, 'PickList'))->invoke($module, '2027-06-08', 'page');
+        $this->assertNull($page());
+        $files[1]['NotNext'] = $files[0]['Page'] = true;
+        IPS_SetProperty($this->id, 'PageTitle', 'Wichtiges');
+        $set($files);
+        $this->assertSame(['Wichtiges', ['Arzt']], [$page()['title'], array_column($page()['list'], 't')]);
+        $this->assertNull((new ReflectionMethod($module, 'PickList'))->invoke($module, '2027-06-08', 'side'), 'Seite und Liste rechts sind unabhängig');
+        $this->assertSame(['Eigener'], array_column($list('2027-06-08'), 0), 'Kalender mit eigener Seite stehen nicht doppelt');
     }
 
     public function testCards(): void

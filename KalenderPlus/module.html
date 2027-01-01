@@ -86,7 +86,7 @@
   #pick .dot { width: 10px; height: 10px; }
   #pick .foot { justify-content: flex-start; padding-top: 6px; border-top: 1px solid var(--line); }
   #next3 { flex: 1 0 100%; min-width: 0; }
-  #next3[hidden], [data-mode=plan] #next3 { display: none; }
+  #next3[hidden], [data-mode=plan] #next3, [data-mode=side] #next3 { display: none; }
   #next3 > button { display: none; width: 100%; height: 30px; padding: 0; background: none; font-weight: 700; text-align: left; }
   #next3 > button::after { content: "▾"; float: right; color: var(--dim); }
   #next3.shut > button::after { content: "▸"; }
@@ -113,10 +113,21 @@
   .tabs button[aria-pressed=true] { background: var(--acc); color: var(--on-accent-color, #fff); }
   .bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; }
   .bar .tabs { flex: 0 1 380px; }
+  .bar .tabs.more { flex-basis: 510px; }
+  .tabs [data-view=side] { flex: 0 1 auto; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tabs button[hidden], [data-mode=side] :is(#prev, #now, #next, #side) { display: none !important; }
+  .games h2 { font-size: 13px; margin: 14px 0 4px; }
+  .games section:first-child h2 { margin-top: 2px; }
+  .games ul { display: grid; gap: 6px; }
+  .games li { display: grid; grid-template-columns: 92px minmax(0, 1fr) auto; gap: 0 12px; align-items: center; background: var(--soft); border: 0; border-left: 4px solid var(--c); border-radius: 8px; padding: 8px 12px; margin: 0; }
+  .games .d, .games .t { font-weight: 700; }
+  .games .sub { font-weight: 400; }
+  .games .first { font-size: 15px; padding: 12px; }
+  .games .near { background: var(--acc); color: var(--on-accent-color, #fff); border-radius: 8px; padding: 1px 7px; font-weight: 700; }
   #view { min-width: 0; display: grid; }
-  [data-mode=year] #view, [data-mode=list] #view, [data-mode=plan] #view { min-height: 0; overflow: auto; display: block; }
-  [data-mode=year] .wrap, [data-mode=list] .wrap, [data-mode=plan] .wrap { grid-template-rows: auto auto minmax(0, 1fr); }
-  [data-mode=year] .pick, [data-mode=list] .pick, [data-mode=plan] .pick, [data-mode=year] aside, [data-mode=list] aside, [data-mode=plan] aside { display: none; }
+  [data-mode=year] #view, [data-mode=list] #view, [data-mode=plan] #view, [data-mode=side] #view { min-height: 0; overflow: auto; display: block; }
+  [data-mode=year] .wrap, [data-mode=list] .wrap, [data-mode=plan] .wrap, [data-mode=side] .wrap { grid-template-rows: auto auto minmax(0, 1fr); }
+  [data-mode=year] .pick, [data-mode=list] .pick, [data-mode=plan] .pick, [data-mode=side] .pick, [data-mode=year] aside, [data-mode=list] aside, [data-mode=plan] aside, [data-mode=side] aside { display: none; }
   [data-mode=day] aside { order: 1; } [data-mode=day] #view { order: 2; }
   [data-mode=day] .wrap { grid-template-rows: auto auto auto minmax(min-content, 1fr); }
   .group { border-top: 1px solid var(--line); padding: 6px 0; }
@@ -177,7 +188,7 @@
   .ym .mark::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--m); }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--dim); padding-bottom: 8px; }
   .legend span { display: flex; align-items: center; gap: 5px; }
-  @container (max-width: 599px) { .week-grid { display: none; } .week-list { display: block; } .bar .tabs { flex: 1 0 100%; } .tabs button { padding: 0 2px; font-size: 12px; } #filter span { display: none; } #filter svg { display: inline; } #filter { padding: 0 8px; } }
+  @container (max-width: 599px) { .week-grid { display: none; } .week-list { display: block; } .bar .tabs, .bar .tabs.more { flex: 1 0 100%; flex-wrap: wrap; } .tabs [data-view=side] { flex: 1 0 100%; max-width: none; } .games li { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 0 8px; padding: 8px; } .tabs button { padding: 0 2px; font-size: 12px; } #filter span { display: none; } #filter svg { display: inline; } #filter { padding: 0 8px; } }
   .mini { display: none; }
   @container (max-width: 1199px) { .cards .card { flex-basis: 30%; } }
   @container (max-width: 599px) {
@@ -201,13 +212,13 @@
     .wrap { grid-template: auto auto minmax(min-content, 1fr) / minmax(0, 1fr) 270px; column-gap: 18px; }
     header, .bar, #view { grid-column: 1; }
     [data-mode] .wrap { grid-template-rows: auto auto minmax(min-content, 1fr); }
-    [data-mode=year] .wrap, [data-mode=list] .wrap, [data-mode=plan] .wrap { grid-template-rows: auto auto minmax(0, 1fr); }
+    [data-mode=year] .wrap, [data-mode=list] .wrap, [data-mode=plan] .wrap, [data-mode=side] .wrap { grid-template-rows: auto auto minmax(0, 1fr); }
     [data-mode] aside { display: flex; order: 0; grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow: auto; }
     [data-mode=month]:not(.open) #detail { display: none; }
     [data-mode=month] #detail .shut { display: block; }
     .next:not([hidden]) { display: block; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; }
-    [data-mode=year] .own, [data-mode=list] .own, [data-mode=plan] .own { margin-top: 6px; }
-    [data-mode=year] .next:not(.own), [data-mode=list] .next:not(.own), [data-mode=plan] .next:not(.own) { border: 0; padding: 0; margin: 0; }
+    [data-mode=year] .own, [data-mode=list] .own, [data-mode=plan] .own, [data-mode=side] .own { margin-top: 6px; }
+    [data-mode=year] .next:not(.own), [data-mode=list] .next:not(.own), [data-mode=plan] .next:not(.own), [data-mode=side] .next:not(.own) { border: 0; padding: 0; margin: 0; }
   }
   @container (max-height: 300px) or (max-width: 270px) {
     .wrap, #win, #pick { display: none; }
@@ -253,7 +264,7 @@
   var KINDS = [['event', 'Termin'], ['vacation', 'Urlaub'], ['waste', 'Müllabfuhr'], ['holiday_own', 'Freier Tag']];
   var REPEATS = [['', 'Nie'], ['week', 'Jede Woche'], ['2week', 'Alle 2 Wochen'], ['4week', 'Alle 4 Wochen'], ['month', 'Jeden Monat'], ['year', 'Jedes Jahr']];
   var BANDS = ['vacation', 'school', 'school_th'];
-  var VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste'], ['plan', 'Planer']];
+  var VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste'], ['plan', 'Planer'], ['side', '']];
   var cache = {}, mode = 'month', today = null, selected = null, adding = null, scrollTo = true, formKey = '', waiting = null, back = null, opened = false;
   var groups = [], hidden = {}, store = '';
   var $ = function (id) { return document.getElementById(id); };
@@ -467,18 +478,18 @@
     $('title').textContent = title(data);
     statistics(data);
     var view = $('view'), top = view.scrollTop;
-    view.replaceChildren(mode === 'month' ? monthView(data) : mode === 'week' ? weekView(data) : mode === 'day' ? timeline([find(data, selected)]) : mode === 'year' ? yearView(data) : mode === 'plan' ? planView(data) : listView(data.days.filter(function (d) { return d.d.slice(0, 7) === selected.slice(0, 7); }), true));
+    view.replaceChildren(mode === 'month' ? monthView(data) : mode === 'week' ? weekView(data) : mode === 'day' ? timeline([find(data, selected)]) : mode === 'year' ? yearView(data) : mode === 'plan' ? planView(data) : mode === 'side' ? sideView(data) : listView(data.days.filter(function (d) { return d.d.slice(0, 7) === selected.slice(0, 7); }), true));
     view.scrollTop = top;
     if (scrollTo && mode === 'list') {
       var now = view.querySelector('.now');
       view.scrollTop = now ? now.offsetTop - view.offsetTop : 0;
-    } else if (scrollTo && mode === 'plan') { view.scrollTop = 0; } else if (scrollTo && mode === 'year') {
+    } else if (scrollTo && (mode === 'plan' || mode === 'side')) { view.scrollTop = 0; } else if (scrollTo && mode === 'year') {
       var mark = view.querySelector('.ym .now');
       view.scrollTop = mark ? mark.parentNode.parentNode.offsetTop - view.offsetTop : 0;
     }
     scrollTo = false;
     var month = cache[selected.slice(0, 7)] || cache[today.slice(0, 7)];
-    if (mode !== 'year' && mode !== 'list' && mode !== 'plan') detail(find(data, selected), data);
+    if (mode !== 'year' && mode !== 'list' && mode !== 'plan' && mode !== 'side') detail(find(data, selected), data);
     if (month) upcoming(month);
     mini();
     fit();
@@ -489,6 +500,7 @@
   function title(data) {
     if (mode === 'year') return selected.slice(0, 4);
     if (mode === 'plan') return 'Urlaub ' + selected.slice(0, 4);
+    if (mode === 'side') return data.page.title;
     if (mode === 'day') return selected === today ? 'Heute' : weekday(selected).slice(0, 2) + ', ' + german(selected);
     if (mode === 'week') {
       var a = monday(selected), b = addDays(a, 6), s = function (d) { return +d.slice(8) + '.' + (+d.slice(5, 7)) + '.'; };
@@ -500,7 +512,7 @@
   function statistics(m) {
     var stats = $('stats');
     stats.replaceChildren();
-    if (mode === 'day' || mode === 'week' || mode === 'plan') return;
+    if (mode === 'day' || mode === 'week' || mode === 'plan' || mode === 'side') return;
     var rows = [['Tage', m.stats.days], ['Arbeitstage', m.stats.work], ['abzüglich Urlaub', m.stats.personal]];
     if (mode !== 'year' && selected.slice(0, 7) === today.slice(0, 7)) rows.push(['verbleibend', m.stats.left]);
     rows.forEach(function (s) {
@@ -1128,8 +1140,13 @@
     var box = $('next3').querySelector('.cards'), find = function (of) { return m.up.find(function (u) { return u.of === of; }); };
     var de = find('holiday_de'), th = find('holiday_th'), v = find('vacation'), b = m.bridge.date ? m.bridge : null, h = de || th;
     var g = find('birthday'), w = find('waste'), age = g && g.title.match(/^([^()]+) \((\d+\. Geburtstag)\)$/);
-    // Aus der eigenen Liste rechts, auch wenn der Termin erst heute noch kommt
-    var e = m.side && m.side.list.find(function (x) { return x.days >= 0 && shown(x.g); }), c = e && { date: e.s, days: e.days, color: e.f };
+    // Der nächste Termin aus der Liste rechts oder von der eigenen Seite, auch wenn er erst heute noch kommt
+    var from = m.side || m.page, e = null;
+    [m.side, m.page].forEach(function (l) {
+      var x = l && l.list.find(function (y) { return y.days >= 0 && shown(y.g); });
+      if (x && (!e || x.s + (x.h || '') < e.s + (e.h || ''))) { e = x; from = l; }
+    });
+    var c = e && { date: e.s, days: e.days, color: e.f };
     box.replaceChildren();
     [['Feiertag', 'holiday', h ? h.cat : 'holiday_de', h, h && h.title + (de ? '' : ' (Thailand)'), h && short(h.date), de && th && 'Thailand: ' + th.title + ', ' + th.date.slice(8) + '.' + th.date.slice(5, 7) + '.', 'Kein Feiertag in Sicht', 'holiday'],
       ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why, 'bridge'],
@@ -1137,7 +1154,7 @@
       // Ohne Geburtstage oder Müllabfuhr im Kalender entfallen diese Karten ganz
       ['Geburtstag', '', 'birthday', g, age ? age[1] : g && g.title, g && short(g.date), age && age[2], '', 'birthday'],
       ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', '', 'waste'],
-      [m.side ? m.side.title : '', '', 'event', c, e && e.t, e && span(e.s, e.z) + (e.h ? ', ' + e.h : ''), e && e.l, '', 'side']].filter(function (x) { return m.next.indexOf(x[8]) >= 0; }).sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
+      [from ? from.title : '', '', 'event', c, e && e.t, e && span(e.s, e.z) + (e.h ? ', ' + e.h : ''), e && e.l, '', 'side']].filter(function (x) { return m.next.indexOf(x[8]) >= 0; }).sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
       if (!x[3] && (!x[7] || x[1] && !shown(x[1]))) return;
       var card = colour(el('button', 'card'), { c: x[2], f: x[3] && x[3].color });
       card.type = 'button';
@@ -1157,7 +1174,7 @@
 
   /** Zeile der Listen rechts. Ein Tipp springt zum Beginn, bei laufenden Einträgen zu heute. */
   function row(v, entry, when, lines) {
-    var li = el('li', 'tap'), t = el('span', 't', v.t), go = function () { select(v.days > 0 ? v.s : today, mode === 'year' || mode === 'list' || mode === 'plan' ? 'month' : undefined, null, true); };
+    var li = el('li', 'tap'), t = el('span', 't', v.t), go = function () { select(v.days > 0 ? v.s : today, mode === 'year' || mode === 'list' || mode === 'plan' || mode === 'side' ? 'month' : undefined, null, true); };
     li.appendChild(colour(el('span', 'dot'), entry));
     lines.forEach(function (x) { if (x) t.appendChild(el('div', 'sub', x)); });
     li.appendChild(t);
@@ -1194,19 +1211,57 @@
     if (!ul.children.length) ul.appendChild(el('li', 'sub', 'Keine Termine in Sicht'));
   }
 
+  /** Eigene Seite mit den Terminen der dafür angehakten Kalender, nach Monaten gruppiert. Laufende stehen beim aktuellen Monat. */
+  function sideView(m) {
+    var box = el('div', 'games'), month = '', ul = null;
+    var list = m.page.list.filter(function (v) { return shown(v.g); });
+    var several = list.some(function (v) { return v.g !== list[0].g; });
+    list.forEach(function (v, i) {
+      var k = (v.days < 0 ? today : v.s).slice(0, 7), g = groups.find(function (x) { return x.id === v.g; });
+      if (k !== month) {
+        var part = el('section');
+        part.appendChild(el('h2', '', MONTHS[+k.slice(5) - 1] + ' ' + k.slice(0, 4)));
+        part.appendChild(ul = el('ul'));
+        box.appendChild(part);
+        month = k;
+      }
+      var li = row(v, { c: 'event', f: v.f }, v.days < 0 ? 'läuft' : inDays(v.days), [[v.l, several && g ? g.name : ''].filter(Boolean).join(' · ')]);
+      li.classList.toggle('first', i === 0);
+      li.querySelector('.r').classList.toggle('near', v.days < 2);
+      var date = el('span', 'd', weekday(v.s).slice(0, 2) + ', ' + v.s.slice(8) + '.' + v.s.slice(5, 7) + '.');
+      date.appendChild(el('div', 'sub', [v.h ? v.h + ' Uhr' : '', v.z !== v.s ? 'bis ' + v.z.slice(8) + '.' + v.z.slice(5, 7) + '.' : ''].filter(Boolean).join(', ') || 'ganztägig'));
+      colour(li, { c: 'event', f: v.f });
+      li.replaceChild(date, li.firstChild);
+      ul.appendChild(li);
+    });
+    if (!list.length) box.appendChild(el('p', 'sub', 'Keine Termine in Sicht'));
+    return box;
+  }
+
+  /** Der Reiter erscheint nur, wenn mindestens ein Kalender dafür ausgewählt ist. */
+  function sideTab(m) {
+    var b = $('tabs').querySelector('[data-view=side]');
+    b.hidden = !m.page;
+    b.textContent = b.title = m.page ? m.page.title : '';
+    $('tabs').classList.toggle('more', !!m.page);
+    if (!m.page && mode === 'side') mode = 'month';
+  }
+
   function upcoming(m) {
     mine(m);
     side(m);
     var ul = $('up');
     ul.replaceChildren();
     next3(m);
-    m.up.forEach(function (u) {
-      // Was in den Karten oder unter "Meine Urlaube" steht, wird hier nicht wiederholt
-      if (m.next.indexOf(u.of.replace(/_.*/, '')) >= 0 || u.g === 'vacation') return;
-      var li = item({ c: u.cat, f: u.color, t: u.title, h: inDays(u.days) });
-      li.querySelector('.sub') && (li.querySelector('.sub').textContent = german(u.date));
-      ul.appendChild(li);
-    });
+    // Was in den Karten oder unter "Meine Urlaube" steht, wird hier nicht wiederholt
+    var rest = m.up.filter(function (u) { return m.next.indexOf(u.of.replace(/_.*/, '')) < 0 && u.g !== 'vacation'; });
+    // Heutige Termine nur, wenn sie nicht schon in der Tagesliste darüber stehen und noch nicht begonnen haben
+    var above = selected === today && (mode === 'day' || mode === 'week' || mode === 'month' && opened);
+    var time = new Date().toTimeString().slice(0, 5);
+    (m.soon || []).filter(function (u) { return shown(u.g) && (u.days > 0 || !above && (!u.h || u.h > time)); }).slice(0, 5).concat(rest)
+      .sort(function (p, q) { return p.days - q.days || (p.h || '').localeCompare(q.h || ''); }).forEach(function (u) {
+        ul.appendChild(row({ days: u.days, s: u.date, t: u.title }, { c: u.cat, f: u.color }, inDays(u.days), [span(u.date, u.end || u.date) + (u.h ? ', ' + u.h : '')]));
+      });
   }
 
   function mini() {
@@ -1253,6 +1308,7 @@
     cache[id] = m;
     sift(m);
     if (m.groups) setGroups(m.groups);
+    if (m.type === 'month') sideTab(m);
     if (m.mark) $('app').dataset.mark = m.mark;
     if (m.height) {
       entry = m.height;
@@ -1266,6 +1322,7 @@
     var b = el('button', '', v[1]);
     b.type = 'button';
     b.dataset.view = v[0];
+    b.hidden = !v[1];
     b.addEventListener('click', function () { select(selected, v[0]); });
     $('tabs').appendChild(b);
   });

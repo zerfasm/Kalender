@@ -67,6 +67,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('MarkStyle', 'bar');
         $this->RegisterPropertyInteger('EntryHeight', 22);
         $this->RegisterPropertyString('SideTitle', 'Ausgewählte Termine');
+        $this->RegisterPropertyString('PageTitle', 'Meine Seite');
         foreach (['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Rules'] as $name) {
             $this->RegisterPropertyString($name, '[]');
         }
@@ -681,10 +682,12 @@ class KalenderPlus extends IPSModuleStrict
             'stats'  => $stats,
             'days'   => $days,
             'up'     => $up,
+            'soon'   => $this->Soon($today),
             'next'   => $this->ReadPropertyBoolean('ShowNext') ? array_keys(array_filter(self::CARDS, fn (string $name): bool => $this->ReadPropertyBoolean($name))) : [],
             'bridge' => $this->NextBridge($today),
             'mine'   => $this->MyVacations($today),
-            'side'   => $this->SideList($today),
+            'side'   => $this->PickList($today, 'side'),
+            'page'   => $this->PickList($today, 'page'),
             'cals'   => $this->GoogleTargets(),
             'groups' => $groups,
             'ext'    => (object) $this->GoogleDetails($refs),
@@ -1020,12 +1023,41 @@ class KalenderPlus extends IPSModuleStrict
         return ['end' => $end, 'need' => $need];
     }
 
-    /** Kommende Termine der Kalender mit dem Haken "Rechts auflisten", der nächste zuerst. null ohne solche Kalender. */
-    private function SideList(string $today): ?array
+    /**
+     * Termine für "Als Nächstes", je Kalender bis zu acht, die ab heute beginnen. Die Kachel zeigt davon die nächsten fünf.
+     * Kalender mit eigener Liste rechts, mit eigener Seite oder dem Haken "Nicht unter Als Nächstes" fehlen.
+     */
+    private function Soon(string $today): array
+    {
+        $skip = [];
+        foreach ($this->Sources() as $key => $source) {
+            if ($source['side'] || $source['page'] || $source['notnext']) {
+                $skip[self::CalendarId($key)] = true;
+            }
+        }
+        $now = $today === date('Y-m-d') ? date('H:i') : '00:00';
+        $list = array_filter($this->Collect($today, Holidays::addDays($today, 180)), static fn (array $e): bool => $e['cat'] === 'event' && !isset($skip[self::Group($e)])
+            && $e['start'] >= $today && !($e['start'] === $today && isset($e['time']) && $e['time'] <= $now));
+        usort($list, static fn (array $a, array $b): int => [$a['start'], $a['time'] ?? '', $a['title']] <=> [$b['start'], $b['time'] ?? '', $b['title']]);
+        $count = [];
+        $r = [];
+        foreach ($list as $e) {
+            $group = self::Group($e);
+            $count[$group] = ($count[$group] ?? 0) + 1;
+            if ($count[$group] <= 8) {
+                $r[] = ['cat' => 'event', 'color' => $e['color'] ?? null, 'title' => $e['title'], 'date' => $e['start'], 'end' => $e['end'], 'h' => $e['time'] ?? '',
+                    'g' => $group, 'days' => Planner::daysBetween($today, $e['start'])];
+            }
+        }
+        return $r;
+    }
+
+    /** Kommende Termine der Kalender mit dem Haken "Rechts auflisten" (side) oder "Eigene Seite" (page), der nächste zuerst. null ohne solche Kalender. */
+    private function PickList(string $today, string $flag): ?array
     {
         $ids = [];
         foreach ($this->Sources() as $key => $source) {
-            if ($source['side']) {
+            if ($source[$flag]) {
                 $ids[self::CalendarId($key)] = true;
             }
         }
@@ -1042,13 +1074,13 @@ class KalenderPlus extends IPSModuleStrict
         foreach ($list as $e) {
             // Je Kalender begrenzt, damit ein ausgeblendeter die anderen nicht verdrängt
             $count[$e['calendar']] = ($count[$e['calendar']] ?? 0) + 1;
-            if ($count[$e['calendar']] <= 30) {
+            if ($count[$e['calendar']] <= ($flag === 'page' ? 100 : 30)) {
                 $r[] = ['g' => $e['calendar'], 'f' => $e['color'], 't' => $e['title'], 's' => $e['start'], 'z' => $e['end'],
                     'h' => $e['time'] ?? '', 'l' => $e['location'] ?? '', 'days' => Planner::daysBetween($today, $e['start'])];
             }
         }
-        $title = trim($this->ReadPropertyString('SideTitle'));
-        return ['title' => $title === '' ? 'Ausgewählte Termine' : $title, 'list' => $r];
+        $title = trim($this->ReadPropertyString($flag === 'page' ? 'PageTitle' : 'SideTitle'));
+        return ['title' => $title === '' ? ($flag === 'page' ? 'Meine Seite' : 'Ausgewählte Termine') : $title, 'list' => $r];
     }
 
     /**
@@ -2012,6 +2044,8 @@ class KalenderPlus extends IPSModuleStrict
                     'insecure' => (bool) ($row['Insecure'] ?? false),
                     'busy'     => (bool) ($row['Busy'] ?? false),
                     'side'     => $field === 'URL' && ($row['Side'] ?? false),
+                    'page'     => (bool) ($row['Page'] ?? false),
+                    'notnext'  => (bool) ($row['NotNext'] ?? false),
                     'cat'   => (string) ($row['Category'] ?? 'event'),
                     'color' => sprintf('#%06X', max(0, (int) ($row['Color'] ?? 0x3B82F6)) & 0xFFFFFF)
                 ];
