@@ -730,6 +730,39 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame(['Eigener'], array_column($list('2027-06-08'), 0), 'Kalender mit eigener Seite stehen nicht doppelt');
     }
 
+    public function testPageColors(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $titles = ['Altpapier', 'Bioabfall', 'Restabfall', 'Gelber Sack', 'Grünabfall', 'Sonderabfall', 'Sperrmüll', 'Weihnachtsbäume', 'Altkleider'];
+        $ics = "BEGIN:VCALENDAR\n";
+        foreach ($titles as $i => $title) {
+            $ics .= "BEGIN:VEVENT\nUID:$i\nDTSTART;VALUE=DATE:2027060" . ($i + 1) . "\nSUMMARY:$title\nEND:VEVENT\n";
+        }
+        $data = base64_encode($ics . 'END:VCALENDAR');
+        IPS_SetProperty($this->id, 'Files', json_encode([['Active' => true, 'Name' => 'Müll', 'Category' => 'waste', 'Color' => 0xC26A00, 'Data' => $data]]));
+        IPS_SetProperty($this->id, 'Birthdays', json_encode([['Name' => 'Anna', 'Date' => '10.06.']]));
+        IPS_SetProperty($this->id, 'Memorials', json_encode([['Name' => 'Hans', 'Date' => '11.06.']]));
+        IPS_SetProperty($this->id, 'Pages', json_encode([['Title' => 'Alles', self::pageKey('f', $data) => true, 'k_birthday' => true, 'k_memorial' => true]]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        $colors = fn (): array => array_column((new ReflectionMethod($module, 'PagePayload'))->invoke($module, 0, 2027)['list'], 'f', 't');
+        $c = $colors();
+        $this->assertSame(['#2E9E4F', '#8B5A2B', '#111111', '#FACC15', '#A3D65C', '#DC2626', '#2563EB', '#22C7D6', '#C26A00'], array_map(static fn (string $t): string => $c[$t], $titles));
+        $this->assertSame(['#DB2777', '#64748B'], [$c['Anna'], $c['Hans']], 'Ohne das Wort im Titel');
+        // Überall sonst bleibt die Farbe des Kalenders
+        $month = (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, '2027-06');
+        $waste = array_filter(array_merge(...array_column($month['days'], 'e')), static fn (array $e): bool => $e['c'] === 'waste');
+        $this->assertSame(['#C26A00'], array_values(array_unique(array_column($waste, 'f'))));
+        // Die oberste passende Zeile gilt, leere und ungültige Zeilen färben nichts
+        IPS_SetProperty($this->id, 'PageColors', json_encode([['Text' => ' , ', 'Color' => 1], ['Text' => 'abfall', 'Color' => -1], ['Text' => 'sack, BIO', 'Color' => 0x0000FF], ['Text' => 'Bioabfall', 'Color' => 2], 'x']));
+        IPS_ApplyChanges($this->id);
+        $c = $colors();
+        $this->assertSame(['#0000FF', '#0000FF', '#C26A00'], [$c['Bioabfall'], $c['Gelber Sack'], $c['Restabfall']]);
+        IPS_SetProperty($this->id, 'PageColors', '[]');
+        IPS_ApplyChanges($this->id);
+        $this->assertSame('#C26A00', $colors()['Bioabfall']);
+    }
+
     public function testPages(): void
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);
@@ -877,14 +910,20 @@ class KalenderPlusTest extends TestCaseSymconValidation
             $this->assertSame($text, $title($text));
         }
 
-        $cat = static fn (string $title, string $cat): string => (new ReflectionMethod($module, 'TitleCategory'))->invoke($module, $cat, $title);
+        $cat = static fn (string $title, string $cat): string => (new ReflectionMethod($module, 'TitleKind'))->invoke($module, $cat, $title);
         $this->assertSame('memorial', $cat('Todestag Hans Muster (2024)', 'birthday'));
         $this->assertSame('birthday', $cat('Geburtstag Anna Muster (1980)', 'memorial'));
         $this->assertSame('memorial', $cat('Hans Muster (2024)', 'memorial'));
         $this->assertSame('birthday', $cat('Todestagung (2024)', 'birthday'));
+        $this->assertSame('wedding', $cat('Hochzeitstag (2007)', 'birthday'));
+        foreach (['Hochzeitstag Anna und Max (2007)' => 'Hochzeitstag Anna und Max (20. Hochzeitstag)', 'Hochzeitstag (2007)' => 'Hochzeitstag (20. Hochzeitstag)', 'Hochzeitstag 2007' => 'Hochzeitstag (20. Hochzeitstag)',
+            'Hochzeitstag Anna und Max (2027)' => 'Hochzeitstag Anna und Max (Hochzeit)', 'Hochzeitstag Anna und Max' => 'Hochzeitstag Anna und Max', 'Hochzeitstag (2030)' => 'Hochzeitstag (2030)'] as $text => $expected) {
+            $this->assertSame($expected, $title($text, 'wedding'), $text);
+        }
 
         $cals = ['a@group.calendar.google.com' => ['name' => 'Geburtstage', 'role' => 'writer', 'events' => ['anna' => ['id' => 'anna', 'summary' => 'Geburtstag Anna Muster (1980)', 'start' => ['date' => '2027-06-10'], 'end' => ['date' => '2027-06-11']],
-            'hans' => ['id' => 'hans', 'summary' => 'Todestag Hans Muster (2024)', 'start' => ['date' => '2027-06-12'], 'end' => ['date' => '2027-06-13']]]]];
+            'hans' => ['id' => 'hans', 'summary' => 'Todestag Hans Muster (2024)', 'start' => ['date' => '2027-06-12'], 'end' => ['date' => '2027-06-13']],
+            'paar' => ['id' => 'paar', 'summary' => 'Hochzeitstag Anna und Max (2007)', 'start' => ['date' => '2027-06-14'], 'end' => ['date' => '2027-06-15']]]]];
         $this->WithGoogle($cals, function () use ($module): void
         {
             $rows = json_decode(IPS_GetProperty($this->id, 'Calendars'), true);
@@ -907,6 +946,11 @@ class KalenderPlusTest extends TestCaseSymconValidation
             $this->assertSame(['memorial', 'Hans Muster (3. Todestag)', 'Todestag Hans Muster (2024)'], [$hans['cat'], $hans['title'], $hans['match']]);
             $this->assertArrayNotHasKey('color', $hans, 'Farbe der Todestage statt der Kalenderfarbe');
             $this->assertSame('birthday', array_values(array_filter($collect('2027-06-10'), static fn (array $e): bool => isset($e['calendar'])))[0]['cat']);
+            $paar = array_values(array_filter($collect('2027-06-14', true), static fn (array $e): bool => isset($e['calendar'])))[0];
+            $this->assertSame(['event', 'Hochzeitstag Anna und Max (20. Hochzeitstag)'], [$paar['cat'], $paar['title']]);
+            $this->assertArrayNotHasKey('color', $paar);
+            $up = (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, '2027-06')['up'];
+            $this->assertStringNotContainsString('Hochzeitstag', json_encode(array_filter($up, static fn (array $u): bool => $u['of'] === 'birthday')), 'Nicht auf der Karte Geburtstag');
             // Ein Eintrag mit "Nur belegt" verrät auch kein Alter
             $rows[0]['Busy'] = true;
             IPS_SetProperty($this->id, 'Calendars', json_encode($rows));

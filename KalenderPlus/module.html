@@ -217,6 +217,10 @@
   .months li .sub { font-size: 11.5px; }
   .months .t > div { display: flex; gap: 6px; align-items: baseline; }
   .months .dot { width: 8px; height: 8px; }
+  /* Farben, die im Hintergrund verschwinden würden, etwa Schwarz im dunklen Design, bekommen einen Rand */
+  .months .dot.faint { box-shadow: 0 0 0 1.5px var(--dim); }
+  .games li.faint { box-shadow: -1.5px 0 0 var(--dim); }
+  .mini-month .faint { box-shadow: inset 0 0 0 1px var(--dim); }
   @container (max-width: 1099px) { .months { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container (max-width: 799px) { .months { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @container (max-width: 599px) {
@@ -322,6 +326,7 @@
     var t = readable(c);
     node.style.setProperty('--ct', t.text);
     node.style.setProperty('--cs', t.solid);
+    node.classList.toggle('faint', t.faint);
     return node;
   }
 
@@ -353,6 +358,7 @@
       text = [0, 1, 2].map(function (n) { return Math.round(c[n] + (fg[n] - c[n]) * i / 10); });
     }
     return shades[css] = {
+      faint: contrast(c, bg) < 1.4,
       text: 'rgb(' + text.slice(0, 3).join(',') + ')',
       solid: contrast(c, [255, 255, 255]) >= contrast(c, [17, 17, 17]) ? '#fff' : '#111'
     };
@@ -1328,8 +1334,9 @@
           var x = addDays(d, i), cell = el('span', '', x >= from && x <= to ? String(+x.slice(8)) : '');
           var on = x >= from && x <= to ? mine.filter(function (v) { return v.s <= x && v.z >= x; }) : [];
           if (on.length) {
+            var faint = on.some(function (v) { return colour(el('i'), v).classList.contains('faint'); });
             var tones = on.map(function (v) { return colour(el('i'), v).style; }).filter(function (t, j, all) { return all.findIndex(function (o) { return o.getPropertyValue('--c') === t.getPropertyValue('--c'); }) === j; }).slice(0, 4);
-            cell.className = 'on';
+            cell.className = faint ? 'on faint' : 'on';
             cell.style.color = tones[0].getPropertyValue('--cs');
             if (tones.length > 1) cell.classList.add('mix');
             cell.style.background = 'linear-gradient(90deg, ' + tones.map(function (t, j) { return t.getPropertyValue('--c') + ' ' + 100 * j / tones.length + '% ' + 100 * (j + 1) / tones.length + '%'; }).join(', ') + ')';

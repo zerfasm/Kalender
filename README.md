@@ -77,6 +77,8 @@ Je Seite einstellbar:
 - **Karte oben:** zeigt den nächsten Eintrag der Seite unter „Auf einen Blick“
 - **Kalender:** Haken im Bearbeiten-Fenster der Zeile. Zur Wahl stehen alle verknüpften Kalender und Dateien sowie Einträge aus dem Modul wie Geburtstage, Todestage, Urlaub, Feiertage und Schulferien. Neue Kalender erscheinen dort nach „Änderungen übernehmen“
 
+**Farben auf eigenen Seiten** färbt Einträge nach ihrem Titel, in der Liste und im Planer. Steht eines der Wörter im Titel, gilt die Farbe der Zeile. Mehrere Wörter trennst du mit Komma, bei mehreren Treffern zählt die oberste Zeile. Vorbelegt sind die üblichen Abfallarten sowie Geburtstag, Hochzeitstag und Todestag. Geburts- und Todestage werden auch ohne das Wort im Titel erkannt. Alle anderen Ansichten behalten ihre Farben, und ohne passende Zeile gilt auch hier die Farbe des Kalenders.
+
 Wird die Adresse eines Kalenders geändert, muss er auf den Seiten neu angehakt werden.
 
 ## Kalender ein- und ausblenden
@@ -108,7 +110,7 @@ Je Kalender gibt es diese Einstellungen, die bei neuen Kalendern ausgeschaltet s
 
 Unter **Inhalt** legst du fest, was ein Kalender enthält. Ein Kalender mit „Urlaub“ zählt wie eingetragener Urlaub. Termine unter 24 Stunden Dauer mit Uhrzeit zählen dabei als normale Termine.
 
-Bei Kalendern mit dem Inhalt „Geburtstage“ oder „Todestage“ berechnet das Modul das Alter, wenn das Jahr am Ende des Titels steht. Aus „Geburtstag Anna Muster (1980)“ wird 2027 „Anna Muster (47. Geburtstag)“. Aus „Todestag Hans Muster (2024)“ wird „Hans Muster (3. Todestag)“. Beides darf im selben Kalender stehen: Das Wort „Geburtstag“ oder „Todestag“ im Titel entscheidet, und ohne eines davon gilt der Inhalt des Kalenders. Weicht das Wort vom Inhalt ab, bekommt der Eintrag die Farbe für Geburtstage oder Todestage statt der Kalenderfarbe. Der Titel in Google bleibt dabei unverändert, und beim Bearbeiten siehst du ihn mit der Jahreszahl. Ohne Jahreszahl zeigt das Modul den Titel wie eingetragen. Abschalten lässt sich die Erkennung unter „Geburtstage und Todestage“.
+Bei Kalendern mit dem Inhalt „Geburtstage“ oder „Todestage“ berechnet das Modul das Alter, wenn das Jahr am Ende des Titels steht. Aus „Geburtstag Anna Muster (1980)“ wird 2027 „Anna Muster (47. Geburtstag)“. Aus „Todestag Hans Muster (2024)“ wird „Hans Muster (3. Todestag)“. Aus „Hochzeitstag Anna und Max (2007)“ wird „Hochzeitstag Anna und Max (20. Hochzeitstag)“, auch ohne Namen. Alle drei dürfen im selben Kalender stehen: Das Wort „Geburtstag“, „Todestag“ oder „Hochzeitstag“ im Titel entscheidet, und ohne eines davon gilt der Inhalt des Kalenders. Weicht das Wort vom Inhalt ab, bekommt der Eintrag die Farbe für Geburtstage, Todestage oder Termine statt der Kalenderfarbe. Ein Hochzeitstag zählt als Termin, auch bei Erinnerungen und Schaltregeln. Der Titel in Google bleibt dabei unverändert, und beim Bearbeiten siehst du ihn mit der Jahreszahl. Ohne Jahreszahl zeigt das Modul den Titel wie eingetragen. Abschalten lässt sich die Erkennung unter „Geburtstage und Todestage“.
 
 ## Google-Termine in der Kachel ändern
 

@@ -29,6 +29,21 @@ class KalenderPlus extends IPSModuleStrict
         ['Active' => true, 'Category' => 'waste', 'Text' => '', 'Amount' => 1, 'Unit' => 'days', 'Time' => '18:00']
     ];
 
+    /** Farben nach Titel, gelten nur auf eigenen Seiten */
+    private const DEFAULT_PAGE_COLORS = [
+        ['Text' => 'Papier, Blaue Tonne', 'Color' => 0x2E9E4F],
+        ['Text' => 'Bioabfall, Biomüll, Biotonne', 'Color' => 0x8B5A2B],
+        ['Text' => 'Restabfall, Restmüll', 'Color' => 0x111111],
+        ['Text' => 'Gelber Sack, Gelbe Säcke, Gelbe Tonne', 'Color' => 0xFACC15],
+        ['Text' => 'Grünabfall, Grünschnitt, Gartenabfall', 'Color' => 0xA3D65C],
+        ['Text' => 'Sonderabfall, Sondermüll, Schadstoff', 'Color' => 0xDC2626],
+        ['Text' => 'Sperrmüll, Sperrabfall', 'Color' => 0x2563EB],
+        ['Text' => 'Weihnachtsbaum, Weihnachtsbäume, Christbaum, Christbäume', 'Color' => 0x22C7D6],
+        ['Text' => 'Geburtstag', 'Color' => 0xDB2777],
+        ['Text' => 'Hochzeitstag', 'Color' => 0x7C3AED],
+        ['Text' => 'Todestag', 'Color' => 0x64748B]
+    ];
+
     private const MAX_DOWNLOAD = 8 * 1024 * 1024;
 
     /** Stand der Konfiguration, siehe Migrate() */
@@ -49,7 +64,7 @@ class KalenderPlus extends IPSModuleStrict
         'ColorSeason' => ['season', 0x65A30D],
         'ColorSpecial' => ['special', 0x0891B2]
     ];
-    private const LISTS = ['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Reminders', 'Rules', 'Pages'];
+    private const LISTS = ['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Reminders', 'Rules', 'Pages', 'PageColors'];
     private const BACKUP = 'kalender-plus-sicherung';
 
     /** Einträge aus dem Modul, die sich für eigene Seiten wählen lassen, dazu kommt jeder verknüpfte Kalender */
@@ -80,6 +95,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('ReminderFrom', '07:00');
         $this->RegisterPropertyString('ReminderTo', '22:00');
         $this->RegisterPropertyString('Reminders', json_encode(self::DEFAULT_REMINDERS));
+        $this->RegisterPropertyString('PageColors', json_encode(self::DEFAULT_PAGE_COLORS));
         $this->RegisterPropertyString('GoogleKey', '');
         $this->RegisterPropertyString('GoogleKeyPath', '');
         $this->RegisterPropertyString('State', 'RP');
@@ -92,7 +108,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('MarkStyle', 'bar');
         $this->RegisterPropertyInteger('EntryHeight', 22);
         $this->RegisterPropertyString('SideTitle', 'Ausgewählte Termine');
-        foreach (array_diff(self::LISTS, ['Reminders']) as $name) {
+        foreach (array_diff(self::LISTS, ['Reminders', 'PageColors']) as $name) {
             $this->RegisterPropertyString($name, '[]');
         }
 
@@ -1137,12 +1153,14 @@ class KalenderPlus extends IPSModuleStrict
                 }
                 $cat = $source['cat'];
                 if ($titleYear && in_array($cat, ['birthday', 'memorial'], true) && !$source['busy']) {
-                    // Geburts- und Todestage dürfen im selben Kalender stehen, das Wort im Titel entscheidet
-                    $cat = self::TitleCategory($cat, $title);
+                    // Geburts-, Todes- und Hochzeitstage dürfen im selben Kalender stehen, das Wort im Titel entscheidet
+                    $kind = self::TitleKind($cat, $title);
+                    // Ein Hochzeitstag zählt als Termin, nicht als Geburtstag
+                    $cat = $kind === 'wedding' ? 'event' : $kind;
                     if ($cat !== $source['cat']) {
                         unset($extra['color']);
                     }
-                    $aged = self::TitleWithAge($cat, $title, (int) ($ev['a'] ? substr($ev['s'], 0, 4) : date('Y', $ev['s'])));
+                    $aged = self::TitleWithAge($kind, $title, (int) ($ev['a'] ? substr($ev['s'], 0, 4) : date('Y', $ev['s'])));
                     if ($aged !== $title && $internal) {
                         // Regeln und Erinnerungen suchen weiter im ursprünglichen Titel
                         $extra['match'] = $title;
@@ -1172,24 +1190,29 @@ class KalenderPlus extends IPSModuleStrict
         return $name . ($cat === 'birthday' ? ($age > 0 ? " ($age. Geburtstag)" : ' (Geburt)') : ($age > 0 ? " ($age. Todestag)" : ' (verstorben)'));
     }
 
-    private static function TitleCategory(string $cat, string $title): string
+    /** birthday, memorial oder wedding, je nach Wort im Titel. Ohne eines davon gilt der Inhalt des Kalenders. */
+    private static function TitleKind(string $cat, string $title): string
     {
-        if (!preg_match('/(?<!\p{L})(Geburtstag|Todestag)(?!\p{L})/iu', $title, $m)) {
+        if (!preg_match('/(?<!\p{L})(Geburtstag|Todestag|Hochzeitstag)(?!\p{L})/iu', $title, $m)) {
             return $cat;
         }
-        return strtolower($m[1]) === 'todestag' ? 'memorial' : 'birthday';
+        return ['todestag' => 'memorial', 'hochzeitstag' => 'wedding'][strtolower($m[1])] ?? 'birthday';
     }
 
     /** Aus "Geburtstag Anna Muster (1980)" wird im Jahr 2027 "Anna Muster (47. Geburtstag)". Ohne passende Jahreszahl am Ende bleibt der Titel. */
-    private static function TitleWithAge(string $cat, string $title, int $year): string
+    private static function TitleWithAge(string $kind, string $title, int $year): string
     {
         if (!preg_match('/^(.*?)[\s,;]*(?<![\d.\/-])[(\[]?\s*(?:\*|†|geb\.?|geboren|gest\.?|gestorben|Jahrgang)?\s*(?:\d{1,2}\.\s?\d{1,2}\.\s?)?((?:18|19|20)\d\d)\s*[)\]]?\s*$/iu', $title, $m)) {
             return $title;
         }
         $age = $year - (int) $m[2];
+        if ($kind === 'wedding') {
+            // Hier bleibt das Wort vorn stehen, denn der Name darf fehlen
+            return $age < 0 || $age > 130 ? $title : trim($m[1], " \t,;:-") . ($age > 0 ? " ($age. Hochzeitstag)" : ' (Hochzeit)');
+        }
         $name = (string) preg_replace(['/^\P{L}*(?:Geburtstag|Todestag)(?:\s+von)?(?![\p{L}\d])[\s:–-]*/iu', '/\s+hat\s+Geburtstag$/iu'], '', $m[1]);
         $name = trim($name, " \t,;:-");
-        return $age < 0 || $age > 130 || !preg_match('/\p{L}/u', $name) ? $title : self::AgeTitle($cat, $name, $age);
+        return $age < 0 || $age > 130 || !preg_match('/\p{L}/u', $name) ? $title : self::AgeTitle($kind, $name, $age);
     }
 
     /** @return array<string,array<string,array>> Datum => Kategorie => Einträge */
@@ -1384,13 +1407,42 @@ class KalenderPlus extends IPSModuleStrict
         return $r;
     }
 
+    /** Gibt Einträgen einer eigenen Seite die Farbe der ersten passenden Zeile aus "Farben auf eigenen Seiten". */
+    private function PaintPage(array $list): array
+    {
+        $colors = [];
+        foreach (array_slice($this->Rows('PageColors'), 0, 100) as $row) {
+            $color = is_array($row) ? ($row['Color'] ?? -1) : -1;
+            if (!is_int($color) || $color < 0 || $color > 0xFFFFFF) {
+                continue;
+            }
+            foreach (explode(',', (string) ($row['Text'] ?? '')) as $text) {
+                if (trim($text) !== '') {
+                    $colors[] = [trim($text), sprintf('#%06X', $color)];
+                }
+            }
+        }
+        foreach ($list as &$e) {
+            // Geburts- und Todestage zählen auch ohne das Wort im Titel dazu
+            $title = $e['t'] . (['birthday' => ' Geburtstag', 'memorial' => ' Todestag'][$e['c']] ?? '');
+            foreach ($colors as [$text, $color]) {
+                if (self::TextMatches($text, $title)) {
+                    $e['f'] = $color;
+                    break;
+                }
+            }
+        }
+        unset($e);
+        return $list;
+    }
+
     /** Inhalt einer Seite: ohne Jahr die nächsten 400 Tage für die Liste, mit Jahr alles darin für den Planer */
     private function PagePayload(int $index, int $year): array
     {
         $today = date('Y-m-d');
         $keys = $this->Pages()[$index]['keys'];
         $list = $year ? $this->Pick($keys, $year . '-01-01', $year . '-12-31', $today) : $this->Pick($keys, $today, Holidays::addDays($today, 400), $today);
-        return ['type' => 'page', 'id' => 'S' . $index . ($year ? '-' . $year : ''), 'today' => $today, 'empty' => !$keys, 'list' => array_slice($list, 0, 1000), 'groups' => $this->Groups()];
+        return ['type' => 'page', 'id' => 'S' . $index . ($year ? '-' . $year : ''), 'today' => $today, 'empty' => !$keys, 'list' => $this->PaintPage(array_slice($list, 0, 1000)), 'groups' => $this->Groups()];
     }
 
     /** Ergänzt die Liste der Seiten um einen Haken je Kalender. Im Bearbeiten-Fenster stehen sie untereinander. */

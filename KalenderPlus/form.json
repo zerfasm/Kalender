@@ -1027,7 +1027,7 @@
                 {
                     "type": "CheckBox",
                     "name": "TitleYear",
-                    "caption": "Geburtstag oder Todestag mit Jahreszahl im Titel erkennen, z. B. \"Geburtstag Anna Muster (1980)\" oder \"Todestag Hans Muster (2024)\""
+                    "caption": "Geburtstag, Todestag und Hochzeitstag mit Jahreszahl im Titel erkennen, z. B. \"Geburtstag Anna Muster (1980)\""
                 },
                 {
                     "type": "List",
@@ -1333,6 +1333,39 @@
                             "type": "CheckBox",
                             "name": "Card",
                             "caption": "Nächsten Eintrag oben als Karte zeigen"
+                        }
+                    ]
+                },
+                {
+                    "type": "Label",
+                    "caption": "Farben auf eigenen Seiten: Enthält ein Titel eines der Wörter, bekommt er dort diese Farbe. Mehrere Wörter trennst du mit Komma, die oberste passende Zeile gilt. Alle anderen Ansichten behalten ihre Farben."
+                },
+                {
+                    "type": "List",
+                    "name": "PageColors",
+                    "caption": "Farben auf eigenen Seiten",
+                    "rowCount": 11,
+                    "add": true,
+                    "delete": true,
+                    "changeOrder": true,
+                    "columns": [
+                        {
+                            "name": "Text",
+                            "caption": "Titel enthält",
+                            "width": "auto",
+                            "add": "",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Color",
+                            "caption": "Farbe",
+                            "width": "110px",
+                            "add": 3900150,
+                            "edit": {
+                                "type": "SelectColor"
+                            }
                         }
                     ]
                 }
