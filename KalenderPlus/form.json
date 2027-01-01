@@ -1080,15 +1080,6 @@
                             }
                         },
                         {
-                            "name": "Page",
-                            "caption": "Eigene Seite",
-                            "width": "110px",
-                            "add": false,
-                            "edit": {
-                                "type": "CheckBox"
-                            }
-                        },
-                        {
                             "name": "NotNext",
                             "caption": "Nicht unter Als Nächstes",
                             "width": "190px",
@@ -1124,18 +1115,111 @@
                     "caption": "Überschrift der Liste \"Rechts auflisten\""
                 },
                 {
-                    "type": "ValidationTextBox",
-                    "name": "PageTitle",
-                    "width": "400px",
-                    "caption": "Überschrift der eigenen Seite (Reiter neben Planer)"
-                },
-                {
                     "type": "NumberSpinner",
                     "name": "SyncInterval",
                     "caption": "Abruf alle",
                     "suffix": "Minuten",
                     "minimum": 5,
                     "maximum": 1440
+                }
+            ]
+        },
+        {
+            "type": "ExpansionPanel",
+            "caption": "Eigene Seiten",
+            "items": [
+                {
+                    "type": "Label",
+                    "caption": "Jede Seite bekommt oben in der Kachel einen eigenen Reiter. Welche Kalender sie zeigt, wählst du beim Hinzufügen oder über das Zahnrad der Zeile. Übersichtlich bleibt es mit bis zu sechs Seiten."
+                },
+                {
+                    "type": "List",
+                    "name": "Pages",
+                    "caption": "Seiten",
+                    "rowCount": 5,
+                    "add": true,
+                    "delete": true,
+                    "changeOrder": true,
+                    "columns": [
+                        {
+                            "name": "Title",
+                            "caption": "Überschrift",
+                            "width": "auto",
+                            "add": "Meine Seite",
+                            "edit": {
+                                "type": "ValidationTextBox"
+                            }
+                        },
+                        {
+                            "name": "Format",
+                            "caption": "Format beim Öffnen",
+                            "width": "170px",
+                            "add": "list",
+                            "edit": {
+                                "type": "Select",
+                                "options": [
+                                    {
+                                        "caption": "Liste",
+                                        "value": "list"
+                                    },
+                                    {
+                                        "caption": "Planer",
+                                        "value": "plan"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "name": "Weeks",
+                            "caption": "Kalenderwochen",
+                            "width": "150px",
+                            "add": true,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        },
+                        {
+                            "name": "Card",
+                            "caption": "Karte oben",
+                            "width": "120px",
+                            "add": false,
+                            "edit": {
+                                "type": "CheckBox"
+                            }
+                        }
+                    ],
+                    "form": [
+                        {
+                            "type": "ValidationTextBox",
+                            "name": "Title",
+                            "caption": "Überschrift"
+                        },
+                        {
+                            "type": "Select",
+                            "name": "Format",
+                            "caption": "Format beim Öffnen",
+                            "options": [
+                                {
+                                    "caption": "Liste",
+                                    "value": "list"
+                                },
+                                {
+                                    "caption": "Planer",
+                                    "value": "plan"
+                                }
+                            ]
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Weeks",
+                            "caption": "Kalenderwochen anzeigen"
+                        },
+                        {
+                            "type": "CheckBox",
+                            "name": "Card",
+                            "caption": "Nächsten Eintrag oben als Karte zeigen"
+                        }
+                    ]
                 }
             ]
         },
@@ -1263,15 +1347,6 @@
                             "add": 9133302,
                             "edit": {
                                 "type": "SelectColor"
-                            }
-                        },
-                        {
-                            "name": "Page",
-                            "caption": "Eigene Seite",
-                            "width": "110px",
-                            "add": false,
-                            "edit": {
-                                "type": "CheckBox"
                             }
                         },
                         {

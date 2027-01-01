@@ -113,9 +113,7 @@
   .tabs button[aria-pressed=true] { background: var(--acc); color: var(--on-accent-color, #fff); }
   .bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; }
   .bar .tabs { flex: 0 1 380px; }
-  .bar .tabs.more { flex-basis: 510px; }
-  .tabs [data-view=side] { flex: 0 1 auto; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tabs button[hidden], [data-mode=side] :is(#prev, #now, #next, #side) { display: none !important; }
+  [data-mode=side] #side, [data-mode=side][data-page=list] :is(#prev, #now, #next) { display: none !important; }
   .games h2 { font-size: 13px; margin: 14px 0 4px; }
   .games section:first-child h2 { margin-top: 2px; }
   .games ul { display: grid; gap: 6px; }
@@ -188,7 +186,46 @@
   .ym .mark::after { content: ""; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--m); }
   .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 11px; color: var(--dim); padding-bottom: 8px; }
   .legend span { display: flex; align-items: center; gap: 5px; }
-  @container (max-width: 599px) { .week-grid { display: none; } .week-list { display: block; } .bar .tabs, .bar .tabs.more { flex: 1 0 100%; flex-wrap: wrap; } .tabs [data-view=side] { flex: 1 0 100%; max-width: none; } .games li { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 0 8px; padding: 8px; } .tabs button { padding: 0 2px; font-size: 12px; } #filter span { display: none; } #filter svg { display: inline; } #filter { padding: 0 8px; } }
+  @container (max-width: 599px) { .week-grid { display: none; } .week-list { display: block; } .bar .tabs { flex: 1 0 100%; } .games li { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 0 8px; padding: 8px; } .tabs button { padding: 0 2px; font-size: 12px; } #filter span { display: none; } #filter svg { display: inline; } #filter { padding: 0 8px; } }
+  /* Eigene Seiten */
+  #own-pages[hidden] { display: none !important; }
+  #own-pages { display: flex; gap: 2px; background: color-mix(in srgb, var(--acc) 12%, transparent); border-radius: 10px; padding: 2px; flex-wrap: wrap; margin-right: auto; }
+  #own-pages button { background: none; height: 32px; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #own-pages button[aria-pressed=true] { background: var(--acc); color: var(--on-accent-color, #fff); }
+  .page-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 2px 0 8px; }
+  .page-head div { display: flex; gap: 2px; background: var(--soft); border-radius: 10px; padding: 2px; }
+  .page-head button { height: 32px; padding: 0 14px; background: none; }
+  .page-head button[aria-pressed=true] { background: var(--acc); color: var(--on-accent-color, #fff); }
+  .games .kw-row { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 0 10px; padding: 4px 0; align-items: start; }
+  .games .kw-row > div { background: color-mix(in srgb, var(--acc) 12%, transparent); border-radius: 8px; padding: 6px 8px; font-weight: 700; }
+  .games .kw-row > div .sub { font-weight: 400; font-size: 11px; white-space: nowrap; }
+  .months { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; padding-bottom: 8px; }
+  .months section { background: var(--soft); border-radius: 10px; padding: 10px 12px; }
+  .months section.cur { box-shadow: inset 0 0 0 2px var(--acc); }
+  .months h2 { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 6px; }
+  .mini-month { display: grid; grid-template-columns: 24px repeat(7, minmax(0, 1fr)); gap: 2px 1px; font-size: 11px; text-align: center; font-variant-numeric: tabular-nums; margin-bottom: 8px; }
+  .mini-month span { height: 20px; line-height: 20px; border-radius: 5px; }
+  .mini-month .k, .mini-month .hd { color: var(--dim); font-size: 10px; }
+  .mini-month .on { font-weight: 700; }
+  .mini-month .mix { color: #fff !important; text-shadow: 0 0 3px #000, 0 0 2px #000; }
+  .mini-month .td { outline: 2px solid var(--acc); outline-offset: -1px; }
+  .months li { padding: 2px 0; font-size: 12.5px; cursor: pointer; border-radius: 5px; gap: 6px; }
+  .months li:hover { background: var(--line); }
+  .mini-month.no-kw { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+  .months li.past { opacity: .5; }
+  .months li b { flex: none; width: 46px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .months li .sub { font-size: 11.5px; }
+  .months .t > div { display: flex; gap: 6px; align-items: baseline; }
+  .months .dot { width: 8px; height: 8px; }
+  @container (max-width: 1099px) { .months { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container (max-width: 799px) { .months { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container (max-width: 599px) {
+    #own-pages { flex: 1 0 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    #own-pages button { padding: 0 4px; font-size: 13px; height: 36px; }
+    .games .kw-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .games .kw-row > div { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; }
+    .months { grid-template-columns: minmax(0, 1fr); }
+  }
   .mini { display: none; }
   @container (max-width: 1199px) { .cards .card { flex-basis: 30%; } }
   @container (max-width: 599px) {
@@ -237,6 +274,7 @@
     </header>
     <div class="bar">
       <div class="tabs" id="tabs" role="group" aria-label="Ansicht"></div>
+      <div id="own-pages" role="group" aria-label="Eigene Seiten" hidden></div>
       <div id="none" role="status" hidden>Keine Einträge. Mindestens einen Kalender anhaken.</div>
       <div class="stats" id="stats"></div>
       <section id="next3" aria-label="Auf einen Blick" hidden><button type="button" aria-expanded="true">Auf einen Blick</button><div class="cards"></div></section>
@@ -264,7 +302,8 @@
   var KINDS = [['event', 'Termin'], ['vacation', 'Urlaub'], ['waste', 'Müllabfuhr'], ['holiday_own', 'Freier Tag']];
   var REPEATS = [['', 'Nie'], ['week', 'Jede Woche'], ['2week', 'Alle 2 Wochen'], ['4week', 'Alle 4 Wochen'], ['month', 'Jeden Monat'], ['year', 'Jedes Jahr']];
   var BANDS = ['vacation', 'school', 'school_th'];
-  var VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste'], ['plan', 'Planer'], ['side', '']];
+  var VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste'], ['plan', 'Planer']];
+  var pages = [], page = 0;
   var cache = {}, mode = 'month', today = null, selected = null, adding = null, scrollTo = true, formKey = '', waiting = null, back = null, opened = false;
   var groups = [], hidden = {}, store = '';
   var $ = function (id) { return document.getElementById(id); };
@@ -328,7 +367,7 @@
   function iso(date) { return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0'); }
   function addDays(d, n) { var x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return iso(x); }
   function monday(d) { return addDays(d, -((new Date(d + 'T12:00:00').getDay() + 6) % 7)); }
-  function key() { return mode === 'plan' ? 'P' + selected.slice(0, 4) : mode === 'year' ? selected.slice(0, 4) : selected.slice(0, 7); }
+  function key() { return mode === 'side' ? 'S' + page + (pages[page].show === 'plan' ? '-' + selected.slice(0, 4) : '') : mode === 'plan' ? 'P' + selected.slice(0, 4) : mode === 'year' ? selected.slice(0, 4) : selected.slice(0, 7); }
   function show() {
     if (cache[key()]) { render(); } else { requestAction('Load', key()); }
   }
@@ -344,7 +383,7 @@
     if (mode === 'day') { select(addDays(selected, n)); return; }
     if (mode === 'week') { select(addDays(selected, 7 * n)); return; }
     // Monat und Jahr springen auf den Anfang, oder auf heute, wenn es darin liegt
-    var k = mode === 'year' || mode === 'plan' ? String(+selected.slice(0, 4) + n) : shift(selected.slice(0, 7), n);
+    var k = mode === 'year' || mode === 'plan' || mode === 'side' ? String(+selected.slice(0, 4) + n) : shift(selected.slice(0, 7), n);
     select(today.indexOf(k) === 0 ? today : k.length === 4 ? k + '-01-01' : k + '-01');
   }
 
@@ -475,10 +514,12 @@
     var style = getComputedStyle(document.body), now = style.color + style.getPropertyValue('--bg');
     if (now !== theme) { theme = now; shades = {}; }
     Array.prototype.forEach.call($('tabs').children, function (b) { b.setAttribute('aria-pressed', b.dataset.view === mode ? 'true' : 'false'); });
+    $('app').dataset.page = mode === 'side' ? pages[page].show : '';
+    pageTabs();
     $('title').textContent = title(data);
     statistics(data);
     var view = $('view'), top = view.scrollTop;
-    view.replaceChildren(mode === 'month' ? monthView(data) : mode === 'week' ? weekView(data) : mode === 'day' ? timeline([find(data, selected)]) : mode === 'year' ? yearView(data) : mode === 'plan' ? planView(data) : mode === 'side' ? sideView(data) : listView(data.days.filter(function (d) { return d.d.slice(0, 7) === selected.slice(0, 7); }), true));
+    view.replaceChildren(mode === 'month' ? monthView(data) : mode === 'week' ? weekView(data) : mode === 'day' ? timeline([find(data, selected)]) : mode === 'year' ? yearView(data) : mode === 'plan' ? planView(data) : mode === 'side' ? pageView(data) : listView(data.days.filter(function (d) { return d.d.slice(0, 7) === selected.slice(0, 7); }), true));
     view.scrollTop = top;
     if (scrollTo && mode === 'list') {
       var now = view.querySelector('.now');
@@ -500,7 +541,7 @@
   function title(data) {
     if (mode === 'year') return selected.slice(0, 4);
     if (mode === 'plan') return 'Urlaub ' + selected.slice(0, 4);
-    if (mode === 'side') return data.page.title;
+    if (mode === 'side') return pages[page].title + (pages[page].show === 'plan' ? ' ' + selected.slice(0, 4) : '');
     if (mode === 'day') return selected === today ? 'Heute' : weekday(selected).slice(0, 2) + ', ' + german(selected);
     if (mode === 'week') {
       var a = monday(selected), b = addDays(a, 6), s = function (d) { return +d.slice(8) + '.' + (+d.slice(5, 7)) + '.'; };
@@ -1140,21 +1181,21 @@
     var box = $('next3').querySelector('.cards'), find = function (of) { return m.up.find(function (u) { return u.of === of; }); };
     var de = find('holiday_de'), th = find('holiday_th'), v = find('vacation'), b = m.bridge.date ? m.bridge : null, h = de || th;
     var g = find('birthday'), w = find('waste'), age = g && g.title.match(/^([^()]+) \((\d+\. Geburtstag)\)$/);
-    // Der nächste Termin aus der Liste rechts oder von der eigenen Seite, auch wenn er erst heute noch kommt
-    var from = m.side || m.page, e = null;
-    [m.side, m.page].forEach(function (l) {
-      var x = l && l.list.find(function (y) { return y.days >= 0 && shown(y.g); });
-      if (x && (!e || x.s + (x.h || '') < e.s + (e.h || ''))) { e = x; from = l; }
+    // Die nächsten Termine der eigenen Seiten mit Karte und der Liste rechts, auch wenn er erst heute noch kommt
+    var extra = [];
+    (m.pages || []).map(function (p) { return { title: p.title, list: p.next }; }).concat(m.side || []).forEach(function (l) {
+      var x = l.list.filter(function (y) { return y.days >= 0 && shown(y.g); }).sort(function (p, q) { return p.days - q.days || p.h.localeCompare(q.h); })[0];
+      // Derselbe Termin aus Seite und Liste rechts bekommt nur eine Karte
+      if (!x || extra.some(function (y) { return y[3].date === x.s && y[4] === x.t; })) return;
+      extra.push([l.title, '', x.c, { date: x.s, days: x.days, color: x.f }, x.t, span(x.s, x.z) + (x.h ? ', ' + x.h : ''), x.l, '', 'side']);
     });
-    var c = e && { date: e.s, days: e.days, color: e.f };
     box.replaceChildren();
     [['Feiertag', 'holiday', h ? h.cat : 'holiday_de', h, h && h.title + (de ? '' : ' (Thailand)'), h && short(h.date), de && th && 'Thailand: ' + th.title + ', ' + th.date.slice(8) + '.' + th.date.slice(5, 7) + '.', 'Kein Feiertag in Sicht', 'holiday'],
       ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why, 'bridge'],
       ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant', 'vacation'],
       // Ohne Geburtstage oder Müllabfuhr im Kalender entfallen diese Karten ganz
       ['Geburtstag', '', 'birthday', g, age ? age[1] : g && g.title, g && short(g.date), age && age[2], '', 'birthday'],
-      ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', '', 'waste'],
-      [from ? from.title : '', '', 'event', c, e && e.t, e && span(e.s, e.z) + (e.h ? ', ' + e.h : ''), e && e.l, '', 'side']].filter(function (x) { return m.next.indexOf(x[8]) >= 0; }).sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
+      ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', '', 'waste']].concat(extra).filter(function (x) { return m.next.indexOf(x[8]) >= 0; }).sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
       if (!x[3] && (!x[7] || x[1] && !shown(x[1]))) return;
       var card = colour(el('button', 'card'), { c: x[2], f: x[3] && x[3].color });
       card.type = 'button';
@@ -1211,40 +1252,145 @@
     if (!ul.children.length) ul.appendChild(el('li', 'sub', 'Keine Termine in Sicht'));
   }
 
-  /** Eigene Seite mit den Terminen der dafür angehakten Kalender, nach Monaten gruppiert. Laufende stehen beim aktuellen Monat. */
-  function sideView(m) {
-    var box = el('div', 'games'), month = '', ul = null;
-    var list = m.page.list.filter(function (v) { return shown(v.g); });
-    var several = list.some(function (v) { return v.g !== list[0].g; });
-    list.forEach(function (v, i) {
-      var k = (v.days < 0 ? today : v.s).slice(0, 7), g = groups.find(function (x) { return x.id === v.g; });
-      if (k !== month) {
-        var part = el('section');
-        part.appendChild(el('h2', '', MONTHS[+k.slice(5) - 1] + ' ' + k.slice(0, 4)));
-        part.appendChild(ul = el('ul'));
-        box.appendChild(part);
-        month = k;
-      }
-      var li = row(v, { c: 'event', f: v.f }, v.days < 0 ? 'läuft' : inDays(v.days), [[v.l, several && g ? g.name : ''].filter(Boolean).join(' · ')]);
-      li.classList.toggle('first', i === 0);
-      li.querySelector('.r').classList.toggle('near', v.days < 2);
-      var date = el('span', 'd', weekday(v.s).slice(0, 2) + ', ' + v.s.slice(8) + '.' + v.s.slice(5, 7) + '.');
-      date.appendChild(el('div', 'sub', [v.h ? v.h + ' Uhr' : '', v.z !== v.s ? 'bis ' + v.z.slice(8) + '.' + v.z.slice(5, 7) + '.' : ''].filter(Boolean).join(', ') || 'ganztägig'));
-      colour(li, { c: 'event', f: v.f });
-      li.replaceChild(date, li.firstChild);
-      ul.appendChild(li);
+  /** Eigene Seite aus der Konfiguration, als Liste oder Planer */
+  function pageView(m) {
+    var p = pages[page], box = el('div'), head = el('div', 'page-head'), pick = el('div');
+    head.appendChild(el('span', 'sub', p.show === 'plan' ? 'Jahresübersicht' : 'Ab heute' + (p.weeks ? ', nach Wochen' : '')));
+    pick.setAttribute('role', 'group');
+    pick.setAttribute('aria-label', 'Format');
+    [['list', 'Liste'], ['plan', 'Planer']].forEach(function (f) {
+      var b = el('button', '', f[1]);
+      b.type = 'button';
+      b.setAttribute('aria-pressed', p.show === f[0] ? 'true' : 'false');
+      b.addEventListener('click', function () { p.show = f[0]; select(today); });
+      pick.appendChild(b);
     });
-    if (!list.length) box.appendChild(el('p', 'sub', 'Keine Termine in Sicht'));
+    head.appendChild(pick);
+    box.appendChild(head);
+    var list = m.list.filter(function (v) { return shown(v.g); });
+    if (m.empty) { box.appendChild(el('p', 'sub', 'Für diese Seite ist noch kein Kalender ausgewählt.')); return box; }
+    box.appendChild(p.show === 'plan' ? yearPlan(list, selected.slice(0, 4), p.weeks) : pageList(list, p.weeks));
     return box;
   }
 
-  /** Der Reiter erscheint nur, wenn mindestens ein Kalender dafür ausgewählt ist. */
-  function sideTab(m) {
-    var b = $('tabs').querySelector('[data-view=side]');
-    b.hidden = !m.page;
-    b.textContent = b.title = m.page ? m.page.title : '';
-    $('tabs').classList.toggle('more', !!m.page);
-    if (!m.page && mode === 'side') mode = 'month';
+  var dm = function (d) { return d.slice(8) + '.' + d.slice(5, 7) + '.'; };
+
+  /** Liste nach Monaten und auf Wunsch nach Kalenderwochen. Laufendes steht bei heute. */
+  function pageList(list, weeks) {
+    var box = el('div', 'games'), month = '', week = '', part = null, ul = null;
+    var several = list.some(function (v) { return v.g !== list[0].g; });
+    list.forEach(function (v, i) {
+      var at = v.days < 0 ? today : v.s, k = at.slice(0, 7), w = monday(at);
+      if (k !== month) {
+        part = el('section');
+        part.appendChild(el('h2', '', MONTHS[+k.slice(5) - 1] + ' ' + k.slice(0, 4)));
+        if (!weeks) part.appendChild(ul = el('ul'));
+        box.appendChild(part);
+        month = k;
+        week = '';
+      }
+      if (weeks && w !== week) {
+        var line = el('div', 'kw-row'), name = el('div', '', 'KW ' + weekNumber(w));
+        name.appendChild(el('div', 'sub', dm(w) + ' – ' + dm(addDays(w, 6))));
+        line.appendChild(name);
+        line.appendChild(ul = el('ul'));
+        part.appendChild(line);
+        week = w;
+      }
+      var g = groups.find(function (x) { return x.id === v.g; });
+      var li = row(v, v, v.days < 0 ? 'läuft' : inDays(v.days), [[v.l, several && g && g.cal ? g.name : ''].filter(Boolean).join(' · ')]);
+      li.classList.toggle('first', i === 0);
+      li.querySelector('.r').classList.toggle('near', v.days < 2);
+      var date = el('span', 'd', weekday(v.s).slice(0, 2) + ', ' + dm(v.s));
+      date.appendChild(el('div', 'sub', [v.h ? v.h + ' Uhr' : '', v.z !== v.s ? 'bis ' + dm(v.z) : ''].filter(Boolean).join(', ') || (v.c === 'event' ? 'ganztägig' : '')));
+      colour(li, v);
+      li.replaceChild(date, li.firstChild);
+      ul.appendChild(li);
+    });
+    if (!list.length) box.appendChild(el('p', 'sub', 'Keine Einträge in Sicht'));
+    return box;
+  }
+
+  /** Zwölf Monate mit farbigen Tagen und den Einträgen darunter */
+  function yearPlan(list, year, weeks) {
+    var box = el('div', 'months');
+    MONTHS.forEach(function (name, n) {
+      var k = year + '-' + String(n + 1).padStart(2, '0'), from = k + '-01', to = addDays(shift(k, 1) + '-01', -1);
+      var mine = list.filter(function (v) { return v.s <= to && v.z >= from; });
+      var part = el('section', k === today.slice(0, 7) ? 'cur' : ''), head = el('h2', '', name), grid = el('div', 'mini-month' + (weeks ? '' : ' no-kw'));
+      head.appendChild(el('span', 'sub', mine.length ? String(mine.length) : ''));
+      part.appendChild(head);
+      if (weeks) grid.appendChild(el('span', 'hd', 'KW'));
+      DAYS.forEach(function (d) { grid.appendChild(el('span', 'hd', d)); });
+      for (var d = monday(from); d <= to; d = addDays(d, 7)) {
+        if (weeks) grid.appendChild(el('span', 'k', String(weekNumber(d))));
+        for (var i = 0; i < 7; i++) {
+          var x = addDays(d, i), cell = el('span', '', x >= from && x <= to ? String(+x.slice(8)) : '');
+          var on = x >= from && x <= to ? mine.filter(function (v) { return v.s <= x && v.z >= x; }) : [];
+          if (on.length) {
+            var tones = on.map(function (v) { return colour(el('i'), v).style; }).filter(function (t, j, all) { return all.findIndex(function (o) { return o.getPropertyValue('--c') === t.getPropertyValue('--c'); }) === j; }).slice(0, 4);
+            cell.className = 'on';
+            cell.style.color = tones[0].getPropertyValue('--cs');
+            if (tones.length > 1) cell.classList.add('mix');
+            cell.style.background = 'linear-gradient(90deg, ' + tones.map(function (t, j) { return t.getPropertyValue('--c') + ' ' + 100 * j / tones.length + '% ' + 100 * (j + 1) / tones.length + '%'; }).join(', ') + ')';
+            cell.title = on.map(function (v) { return v.t; }).join(', ');
+          }
+          if (x === today && x >= from && x <= to) cell.classList.add('td');
+          grid.appendChild(cell);
+        }
+      }
+      part.appendChild(grid);
+      var ul = el('ul'), last = '', texts = null;
+      mine.forEach(function (v) {
+        var at = v.s < from ? from : v.s;
+        if (at !== last) {
+          var li = el('li', (v.z > to ? to : v.z) < today ? 'past' : ''), go = function () { select(at, 'month', null, true); };
+          li.appendChild(el('b', '', weekday(at).slice(0, 2) + ' ' + (+at.slice(8)) + '.'));
+          li.appendChild(texts = el('span', 't'));
+          li.tabIndex = 0;
+          li.setAttribute('role', 'button');
+          li.addEventListener('click', go);
+          li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+          ul.appendChild(li);
+          last = at;
+        }
+        var line = el('div');
+        line.appendChild(colour(el('span', 'dot'), v));
+        line.appendChild(el('span', '', v.t + (v.z !== v.s ? ' bis ' + dm(v.z) : v.h ? ', ' + v.h : '')));
+        texts.appendChild(line);
+      });
+      if (!mine.length) ul.appendChild(el('li', 'sub none', 'Keine Einträge'));
+      part.appendChild(ul);
+      box.appendChild(part);
+    });
+    return box;
+  }
+
+  /** Kalenderwoche zu einem Montag */
+  function weekNumber(d) {
+    var x = new Date(addDays(d, 3) + 'T12:00:00');
+    return Math.floor(Math.round((x - new Date(x.getFullYear(), 0, 1, 12)) / 864e5) / 7) + 1;
+  }
+
+  function setPages(list) {
+    var old = pages[page];
+    pages = list.map(function (p, i) { return Object.assign({ show: pages[i] && pages[i].title === p.title && pages[i].format === p.format ? pages[i].show : p.format }, p); });
+    // Wurde die geöffnete Seite entfernt oder verschoben, geht es beim Monat weiter
+    if (mode === 'side' && (!pages[page] || pages[page].title !== old.title)) { mode = 'month'; page = 0; selected = today; }
+    pageTabs();
+  }
+
+  function pageTabs() {
+    $('own-pages').hidden = !pages.length;
+    $('own-pages').replaceChildren();
+    pages.forEach(function (p, i) {
+      var b = el('button', '', p.title);
+      b.type = 'button';
+      b.title = p.title;
+      b.setAttribute('aria-pressed', mode === 'side' && page === i ? 'true' : 'false');
+      b.addEventListener('click', function () { page = i; select(today, 'side'); });
+      $('own-pages').appendChild(b);
+    });
   }
 
   function upcoming(m) {
@@ -1304,11 +1450,11 @@
     }
     today = m.today;
     if (selected === null) selected = today;
-    var id = m.type === 'plan' ? 'P' + m.year : m.type === 'year' ? m.year : m.month;
+    var id = m.type === 'page' ? m.id : m.type === 'plan' ? 'P' + m.year : m.type === 'year' ? m.year : m.month;
     cache[id] = m;
     sift(m);
     if (m.groups) setGroups(m.groups);
-    if (m.type === 'month') sideTab(m);
+    if (m.type === 'month') setPages(m.pages || []);
     if (m.mark) $('app').dataset.mark = m.mark;
     if (m.height) {
       entry = m.height;
@@ -1322,7 +1468,6 @@
     var b = el('button', '', v[1]);
     b.type = 'button';
     b.dataset.view = v[0];
-    b.hidden = !v[1];
     b.addEventListener('click', function () { select(selected, v[0]); });
     $('tabs').appendChild(b);
   });

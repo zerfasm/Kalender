@@ -667,7 +667,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
     public function testSideList(): void
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);
-        $list = static fn (string $today): ?array => (new ReflectionMethod($module, 'PickList'))->invoke($module, $today, 'side');
+        $list = static fn (string $today): ?array => (new ReflectionMethod($module, 'SideList'))->invoke($module, $today);
         $this->assertNull($list('2027-06-01'));
         $cals = [
             'a@group.calendar.google.com' => ['name' => 'Liga', 'role' => 'writer', 'events' => [
@@ -723,14 +723,84 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame([['Training', '2027-06-08', '18:00', 0], ['Eigener', '2027-06-10', '', 2], ['Arzt', '2027-06-10', '10:00', 2], ['Training', '2027-06-15', '18:00', 7]], array_slice($r, 0, 4));
         $this->assertCount(10, $r, 'Höchstens acht je Kalender, keine Müllabfuhr');
         $this->assertSame('Training', $list('2027-06-11')[0][0], 'Bereits Begonnenes fehlt');
-        $page = static fn (): ?array => (new ReflectionMethod($module, 'PickList'))->invoke($module, '2027-06-08', 'page');
-        $this->assertNull($page());
-        $files[1]['NotNext'] = $files[0]['Page'] = true;
-        IPS_SetProperty($this->id, 'PageTitle', 'Wichtiges');
+        $files[1]['NotNext'] = true;
+        IPS_SetProperty($this->id, 'Pages', json_encode([['Title' => 'Wichtiges', self::pageKey('f', $files[0]['Data']) => true]]));
         $set($files);
-        $this->assertSame(['Wichtiges', ['Arzt']], [$page()['title'], array_column($page()['list'], 't')]);
-        $this->assertNull((new ReflectionMethod($module, 'PickList'))->invoke($module, '2027-06-08', 'side'), 'Seite und Liste rechts sind unabhängig');
+        $this->assertNull((new ReflectionMethod($module, 'SideList'))->invoke($module, '2027-06-08'), 'Seite und Liste rechts sind unabhängig');
         $this->assertSame(['Eigener'], array_column($list('2027-06-08'), 0), 'Kalender mit eigener Seite stehen nicht doppelt');
+    }
+
+    public function testPages(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $call = static fn (string $name, mixed ...$args): mixed => (new ReflectionMethod($module, $name))->invoke($module, ...$args);
+        $this->assertSame([], $call('PageTabs', '2027-06-08'));
+        $files = [
+            self::fileRow('Liga', 'event', self::calendar("DTSTART:20270610T080000Z\r\nDTEND:20270610T090000Z\r\nSUMMARY:Spiel 2\r\nLOCATION:Platz 1")),
+            self::fileRow('Abfall', 'waste', self::calendar("DTSTART;VALUE=DATE:20270105\r\nRRULE:FREQ=MONTHLY\r\nSUMMARY:Tonne"))
+        ];
+        IPS_SetProperty($this->id, 'Files', json_encode($files));
+        IPS_SetProperty($this->id, 'Birthdays', json_encode([['Name' => 'Ben', 'Date' => '09.01.2015']]));
+        IPS_SetProperty($this->id, 'Memorials', json_encode([['Name' => 'Opa', 'Date' => '10.01.2009']]));
+        $liga = self::pageKey('f', $files[0]['Data']);
+        $waste = self::pageKey('f', $files[1]['Data']);
+        IPS_SetProperty($this->id, 'Pages', json_encode([
+            ['Title' => 'Fußball', 'Format' => 'list', 'Weeks' => true, 'Card' => true, $liga => true],
+            ['Title' => ' ', 'Format' => 'quatsch', 'Weeks' => false, $waste => true, 'k_birthday' => true, 'k_memorial' => false],
+            ['Title' => 'Leer', 'Format' => 'plan'], 'kaputt'
+        ]));
+        IPS_ApplyChanges($this->id);
+        PKAL_Synchronize($this->id);
+        $tabs = $call('PageTabs', '2027-06-08');
+        $this->assertSame([['Fußball', 'list', true, ['Spiel 2']], ['Meine Seite', 'list', false, []], ['Leer', 'plan', true, []]],
+            array_map(static fn (array $t): array => [$t['title'], $t['format'], $t['weeks'], array_column($t['next'], 't')], $tabs));
+        $plan = $call('PagePayload', 1, 2027);
+        $this->assertSame('S1-2027', $plan['id']);
+        $this->assertCount(13, $plan['list'], 'Zwölf Abholungen und ein Geburtstag, kein Todestag');
+        $this->assertSame(['2027-01-09', 'birthday', 'people'], [$plan['list'][1]['s'], $plan['list'][1]['c'], $plan['list'][1]['g']]);
+        $this->assertSame(['S2', true, []], [$call('PagePayload', 2, 0)['id'], $call('PagePayload', 2, 0)['empty'], $call('PagePayload', 2, 0)['list']]);
+        // Die Kachel bekommt nur vorhandene Seiten
+        foreach (['S0', 'S1-2027'] as $good) {
+            $module->RequestAction('Load', $good);
+        }
+        foreach (['S9', 'S0-9999', 'S-1', "S0\n-2027"] as $bad) {
+            $module->RequestAction('Load', $bad);
+        }
+        // Formular: je Kalender und Eintragsart eine gespeicherte Spalte und ein Haken im Bearbeiten-Fenster
+        IPS_SetProperty($this->id, 'Files', json_encode([['Active' => false] + $files[0], $files[1]]));
+        IPS_ApplyChanges($this->id);
+        $form = json_decode($module->GetConfigurationForm(), true);
+        $panel = array_values(array_filter($form['elements'], static fn (array $e): bool => ($e['caption'] ?? '') === 'Eigene Seiten'))[0];
+        $list = array_values(array_filter($panel['items'], static fn (array $e): bool => ($e['name'] ?? '') === 'Pages'))[0];
+        $columns = array_column($list['columns'], null, 'name');
+        $boxes = array_column(array_filter($list['form'], static fn (array $e): bool => isset($e['name'])), 'caption', 'name');
+        $this->assertSame(array_keys($columns), array_values(array_intersect(array_keys($columns), array_keys($boxes))));
+        $this->assertSame('Abfall', $boxes[$waste]);
+        $this->assertSame('Zurzeit abgeschalteter Kalender', $boxes[$liga], 'Auswahl geht nicht verloren');
+        $this->assertSame([false, false, 'CheckBox'], [$columns[$waste]['add'], $columns[$waste]['visible'], $columns[$waste]['edit']['type']]);
+    }
+
+    public function testMigratePage(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $url = 'https://example.org/liga.ics';
+        $old = ['configuration' => ['PageTitle' => 'Fußballspiele', 'GoogleKey' => 'geheim', 'TileEdit' => false, 'Calendars' => json_encode([['Active' => true, 'Name' => 'Liga', 'URL' => $url, 'Page' => true, 'Side' => true], ['Active' => true, 'Name' => 'Privat', 'URL' => 'https://example.org/p.ics', 'Page' => false]])],
+            'attributes' => ['ConfigVersion' => 7]];
+        $new = json_decode($module->Migrate(json_encode($old)), true);
+        $this->assertSame([['Title' => 'Fußballspiele', 'Format' => 'list', 'Weeks' => true, 'Card' => true, self::pageKey('u', $url) => true]], json_decode($new['configuration']['Pages'], true));
+        $this->assertSame(['geheim', false, 8], [$new['configuration']['GoogleKey'], $new['configuration']['TileEdit'], $new['attributes']['ConfigVersion']]);
+        $this->assertArrayNotHasKey('PageTitle', $new['configuration']);
+        $rows = json_decode($new['configuration']['Calendars'], true);
+        $this->assertTrue($rows[0]['Side']);
+        $this->assertArrayNotHasKey('Page', $rows[0]);
+        $this->assertSame('', $module->Migrate(json_encode($new)));
+        unset($old['configuration']['Calendars']);
+        $this->assertArrayNotHasKey('Pages', json_decode($module->Migrate(json_encode($old)), true)['configuration']);
+    }
+
+    private static function pageKey(string $type, string $data): string
+    {
+        return 'k_' . substr(sha1($type . sha1($data)), 0, 16);
     }
 
     public function testCards(): void
@@ -777,11 +847,13 @@ class KalenderPlusTest extends TestCaseSymconValidation
                 return ob_get_clean();
             };
             $made = [];
+            $user = "$base/user/pkal-" . getmypid();
             try {
                 $this->assertDirectoryExists("$base/kalender-plus", 'Der Ordner wird angelegt');
                 $this->assertSame([], glob("$base/kalender-plus/*"), 'Der Testordner muss leer sein');
                 mkdir($own);
                 mkdir($web, 0777, true);
+                mkdir($user, 0777, true);
 
                 // Kein Schlüssel: überall ein klarer Hinweis, Termine bleiben sichtbar
                 $this->assertStringContainsString('keine Schlüsseldatei', $set('', ''));
@@ -815,7 +887,8 @@ class KalenderPlusTest extends TestCaseSymconValidation
                 file_put_contents($made[] = "$web/k.json", $key);
                 symlink($web, $link = "$own/verweis");
                 $made[] = $link;
-                foreach ([$web, "$web/k.json", $link] as $path) {
+                file_put_contents($made[] = "$user/k.json", $key);
+                foreach ([$web, "$web/k.json", $link, $user, "$user/k.json", 'user/' . basename($user)] as $path) {
                     $this->assertStringContainsString('Webserver', $set('', $path));
                 }
                 file_put_contents($made[] = __DIR__ . '/fixtures/pkal-test.json', $key);
@@ -826,6 +899,8 @@ class KalenderPlusTest extends TestCaseSymconValidation
                 array_map('unlink', $made);
                 @rmdir($own);
                 @rmdir($web);
+                @rmdir($user);
+                @rmdir("$base/user");
                 @rmdir("$base/webfront/user");
                 @rmdir("$base/webfront");
                 @rmdir("$base/kalender-plus");

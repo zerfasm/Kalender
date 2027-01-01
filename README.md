@@ -57,17 +57,31 @@ Wer das Modul vorher mit `Installer.php` angelegt hat, muss es einmal umstellen,
 - **Jahr:** alle zwölf Monate. Ein Tipp auf den Monatsnamen öffnet den Monat, ein Tipp auf den Tag die Tagesansicht
 - **Liste:** alle Einträge des Monats untereinander
 - **Planer:** Resturlaub, Brückentage und eingetragener Urlaub eines Jahres
-- **Eigene Seite:** alle kommenden Termine der Kalender mit dem Haken „Eigene Seite“, nach Monaten gruppiert. Der Reiter neben „Planer“ trägt deine Überschrift und erscheint nur, wenn mindestens ein Kalender diesen Haken hat
+- **Eigene Seiten:** beliebige Kalender unter einer eigenen Überschrift, als Liste oder Planer, siehe unten
 
 Startansicht und Markierung der Einträge (farbiger Strich, farbiger Text, helle Farbfläche, volle Farbfläche oder farbiger Rahmen) stehen ganz oben in der Konfiguration. Die Markierung gilt für Monat, Woche und Tag. Die Höhe der Einträge in Monat und Woche ist wählbar (18, 20 oder 22 Pixel). In der großen Monatsansicht sind je Tag bis zu sechs Einträge sichtbar, bei mehr steht darunter zum Beispiel „+2 weitere“. Ein Tipp auf den Tag zeigt alle. Auf breiten Kacheln erscheinen sie rechts, ein zweiter Tipp oder das Kreuz schließt sie wieder. Auf schmalen Geräten zeigt der Monat Punkte. Sehr kleine Kacheln zeigen nur den heutigen Tag.
 
 Der Bereich **Auf einen Blick** über dem Kalender zeigt den nächsten Feiertag, Brückentag, Urlaub, Geburtstag und die nächste Müllabfuhr mit Datum und Abstand, nach Datum sortiert. Was morgen ansteht, ist farbig markiert. Geburtstag und Müllabfuhr erscheinen nur, wenn in den nächsten 180 Tagen etwas eingetragen ist. Auf breiten Kacheln stehen rechts unter **Als Nächstes** deine nächsten fünf Termine und die übrigen Einträge, zum Beispiel Schulferien, Todestage und Jahreszeiten. Termine von heute erscheinen dort, solange sie noch nicht begonnen haben und nicht schon in der Tagesliste darüber stehen, alles andere beginnt mit dem morgigen Tag. Darunter listet **Meine Urlaube** den selbst eingetragenen Urlaub auf, der läuft oder bevorsteht, mit Zeitraum, Urlaubstagen und den freien Tagen am Stück samt angrenzender Wochenenden und Feiertage. Urlaub aus verknüpften Kalendern steht dort nicht. Ein Tipp springt zu dem Tag. Auf schmalen Geräten lässt er sich einklappen. Oben in der Konfiguration legst du fest, welche Karten erscheinen, oder schaltest den Bereich ganz ab. Abgewählte Feiertage, Geburtstage und Müllabfuhren stehen auf breiten Kacheln unter „Als Nächstes“. Als Brückentag erscheint der nächste Vorschlag aus dem Planer, für den noch kein Urlaub eingetragen ist. Die Variablen „Nächster Brückentag“ und „Tage bis Brückentag“ enthalten dasselbe, bei `-1` gibt es keinen. Sind Samstag und Sonntag unter „Arbeitstage“ angehakt, findet das Modul meist keine Brückentage.
 
+## Eigene Seiten
+
+Unter **Eigene Seiten** legst du zusätzliche Reiter an, zum Beispiel „Fußball“, „Müll“ oder „Geburtstage“. Sie stehen neben den Ansichten, auf schmalen Geräten in einer eigenen Zeile. Mit bis zu sechs Seiten bleibt die Kachel übersichtlich, möglich sind 20.
+
+Je Seite einstellbar:
+
+- **Überschrift:** Name des Reiters
+- **Format beim Öffnen:** „Liste“ zeigt die nächsten 400 Tage nach Monaten, „Planer“ die zwölf Monate eines Jahres mit farbigen Tagen. In der Kachel lässt sich jederzeit umschalten
+- **Kalenderwochen:** gliedert die Liste nach Wochen und zeigt die Wochennummern im Planer
+- **Karte oben:** zeigt den nächsten Eintrag der Seite unter „Auf einen Blick“
+- **Kalender:** Haken im Bearbeiten-Fenster der Zeile. Zur Wahl stehen alle verknüpften Kalender und Dateien sowie Einträge aus dem Modul wie Geburtstage, Todestage, Urlaub, Feiertage und Schulferien. Neue Kalender erscheinen dort nach „Änderungen übernehmen“
+
+Wird die Adresse eines Kalenders geändert, muss er auf den Seiten neu angehakt werden.
+
 ## Kalender ein- und ausblenden
 
 Der Knopf **Kalender** oben in der Kachel öffnet eine Liste mit einem Kästchen je Kalender. Auch Urlaub, Feiertage, Schulferien, eigene Termine, Geburts- und Todestage sowie Jahreszeiten lassen sich dort ausblenden.
 
-- Die Auswahl gilt in Tag, Woche, Monat, Jahr, Liste und auf der eigenen Seite. Der Planer zeigt immer alles.
+- Die Auswahl gilt in Tag, Woche, Monat, Jahr, Liste und auf den eigenen Seiten. Der Urlaubsplaner zeigt immer alles.
 - Jedes Gerät merkt sich seine eigene Auswahl. Werden die Browserdaten gelöscht, sind wieder alle Kalender sichtbar.
 - Ausblenden ändert nur die Anzeige. Erinnerungen, Schaltregeln, Arbeitstage, Resturlaub und „Verreist heute“ laufen normal weiter.
 - Ausblenden ist kein Schutz vor Mitlesen. Dafür gibt es „Nur belegt anzeigen“.
@@ -83,8 +97,7 @@ Diese Verbindung liest nur. Zum Ändern dient der nächste Abschnitt. Wer die Ad
 
 Je Kalender gibt es diese Einstellungen, die bei neuen Kalendern ausgeschaltet sind:
 
-- **Nicht unter Als Nächstes:** Die Termine dieses Kalenders fehlen in der Liste „Als Nächstes“. Kalender mit „Rechts auflisten“ oder „Eigene Seite“ stehen dort ohnehin nicht doppelt. Gibt es auch bei `.ics`-Dateien.
-- **Eigene Seite:** Alle Termine dieser Kalender aus den nächsten 400 Tagen stehen auf einer eigenen Seite, höchstens 100 je Kalender. Die Überschrift legst du darunter fest. Die Seite ist unabhängig von „Rechts auflisten“. Der nächste dieser Termine bekommt auch eine Karte unter „Auf einen Blick“. Den Haken gibt es auch bei `.ics`-Dateien.
+- **Nicht unter Als Nächstes:** Die Termine dieses Kalenders fehlen in der Liste „Als Nächstes“. Kalender mit „Rechts auflisten“ oder auf einer eigenen Seite stehen dort ohnehin nicht doppelt. Gibt es auch bei `.ics`-Dateien.
 - **Rechts auflisten:** Die kommenden Termine dieser Kalender stehen auf breiten Kacheln rechts unter „Meine Urlaube“ in einer gemeinsamen Liste, der nächste zuerst, höchstens 30 je Kalender. Die Überschrift legst du darunter fest, zum Beispiel „Fußballspiele“. Der nächste dieser Termine bekommt auch eine Karte unter „Auf einen Blick“.
 - **Nur belegt anzeigen:** Kachel, Variablen, Erinnerungen und Skriptfunktionen zeigen statt Titel und Ort nur „Belegt“ und die Zeit. Gibt es auch bei `.ics`-Dateien. Schaltregeln und der Textfilter der Erinnerungen kennen den Titel weiterhin. Einträge, die in der Kachel selbst angelegt wurden, bleiben lesbar.
 - **Unverschlüsselt erlauben:** Abgerufen wird sonst nur über `https://`, auch bei Umleitungen. Die Ausnahme ist nur für Kalender im eigenen Heimnetz gedacht.
@@ -110,7 +123,7 @@ Danach öffnet ein Tipp auf einen Termin das Fenster mit **Bearbeiten** und **L�
 
 Statt die Datei im Modul auszuwählen, kannst du sie in den Ordner `kalender-plus` im Symcon-Verzeichnis legen, unter Linux und auf der SymBox `/var/lib/symcon/kalender-plus`, unter Windows `C:\ProgramData\Symcon\kalender-plus`. Das Modul legt den Ordner an, sobald ein Google-Kalender eingetragen und das Bearbeiten in der Kachel erlaubt ist. Dort findet es den Schlüssel auch, wenn du die Instanz neu anlegst. Du kannst auch einen anderen Ordner eintragen, musst das nach dem Neuanlegen aber wiederholen. Eine im Modul ausgewählte Datei hat Vorrang.
 
-In die Ordner `webfront` und `modules` gehört die Datei nicht. Der erste ist über den Webserver erreichbar, der zweite wird bei Updates überschrieben. Das Modul verwendet sie dort nicht.
+In die Ordner `user`, `skins`, `webfront` und `modules` gehört die Datei nicht. Die ersten drei sind über den Webserver erreichbar, `modules` wird bei Updates überschrieben. Das Modul verwendet sie dort nicht.
 
 ### Grenzen
 

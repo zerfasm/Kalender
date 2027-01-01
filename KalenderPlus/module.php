@@ -32,8 +32,11 @@ class KalenderPlus extends IPSModuleStrict
     private const MAX_DOWNLOAD = 8 * 1024 * 1024;
 
     /** Stand der Konfiguration, siehe Migrate() */
-    private const CONFIG_VERSION = 7;
+    private const CONFIG_VERSION = 8;
     private const CARDS = ['holiday' => 'CardHoliday', 'bridge' => 'CardBridge', 'vacation' => 'CardVacation', 'birthday' => 'CardBirthday', 'waste' => 'CardWaste', 'side' => 'CardSide'];
+    /** Einträge aus dem Modul, die sich für eigene Seiten wählen lassen, dazu kommt jeder verknüpfte Kalender */
+    private const PAGE_KINDS = ['event' => 'Eigene Termine', 'vacation' => 'Eigener Urlaub', 'birthday' => 'Geburtstage', 'memorial' => 'Todestage', 'waste' => 'Eigene Müllabfuhr',
+        'holiday' => 'Feiertage', 'school' => 'Schulferien', 'special' => 'Jahreszeiten und besondere Tage'];
     private const KEY_FOLDER = 'kalender-plus';
 
     private ?array $cache = null;
@@ -67,8 +70,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('MarkStyle', 'bar');
         $this->RegisterPropertyInteger('EntryHeight', 22);
         $this->RegisterPropertyString('SideTitle', 'Ausgewählte Termine');
-        $this->RegisterPropertyString('PageTitle', 'Meine Seite');
-        foreach (['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Rules'] as $name) {
+        foreach (['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Rules', 'Pages'] as $name) {
             $this->RegisterPropertyString($name, '[]');
         }
 
@@ -105,12 +107,17 @@ class KalenderPlus extends IPSModuleStrict
         if (($data->attributes->ConfigVersion ?? 0) < 5) {
             $data->configuration->TileEdit ??= true;
         }
+        $page = [];
         foreach (['Calendars', 'Files', 'Vacations'] as $property) {
             $rows = json_decode((string) ($data->configuration->$property ?? ''), true);
             if (!is_array($rows)) {
                 continue;
             }
             foreach ($rows as &$row) {
+                if (!empty($row['Page'])) {
+                    $page['k_' . self::CalendarId(self::SourceKey($property, trim((string) ($row['URL'] ?? $row['Data'] ?? ''))))] = true;
+                }
+                unset($row['Page']);
                 if ($property === 'Vacations') {
                     // Bis Version 1.3 gab es keinen Haken, dieser Urlaub gilt weiter als verreist
                     $row += ['Away' => true, 'AwayFrom' => '', 'AwayTo' => ''];
@@ -135,6 +142,11 @@ class KalenderPlus extends IPSModuleStrict
         }
         unset($data->configuration->GoogleEnabled, $data->configuration->GoogleCalendar,
             $data->attributes->GoogleDeleted, $data->attributes->GoogleMarker, $data->attributes->GoogleError);
+        // Bis 1.20 gab es eine einzige eigene Seite mit einem Haken je Kalender
+        if ($page && !isset($data->configuration->Pages)) {
+            $data->configuration->Pages = json_encode([['Title' => (string) ($data->configuration->PageTitle ?? 'Meine Seite'), 'Format' => 'list', 'Weeks' => true, 'Card' => true] + $page]);
+        }
+        unset($data->configuration->PageTitle);
         $data->attributes->ConfigVersion = self::CONFIG_VERSION;
         return json_encode($data, JSON_PRESERVE_ZERO_FRACTION);
     }
@@ -209,6 +221,9 @@ class KalenderPlus extends IPSModuleStrict
         $names = $this->NameWarning();
         foreach ($form['elements'] as &$element) {
             foreach ($element['items'] ?? [] as $i => $item) {
+                if (($item['name'] ?? '') === 'Pages') {
+                    $element['items'][$i] = $this->PageForm($item);
+                }
                 if (($item['name'] ?? '') === 'GoogleAccount') {
                     $element['items'][$i]['caption'] = $account !== ''
                         ? $google['from'] . '. Gib jeden Kalender, den du ändern möchtest, in Google mit dem Recht "Termine ändern" frei für: ' . $account
@@ -562,6 +577,8 @@ class KalenderPlus extends IPSModuleStrict
                     $this->UpdateVisualizationValue(json_encode($this->YearPayload((int) $Value), JSON_UNESCAPED_UNICODE));
                 } elseif (preg_match('/^P((?:19|20|21)\d\d)$/', (string) $Value, $m)) {
                     $this->UpdateVisualizationValue(json_encode($this->PlanPayload((int) $m[1]), JSON_UNESCAPED_UNICODE));
+                } elseif (preg_match('/^S(\d{1,2})(?:-((?:19|20|21)\d\d))?$/', (string) $Value, $m) && isset($this->Pages()[(int) $m[1]])) {
+                    $this->UpdateVisualizationValue(json_encode($this->PagePayload((int) $m[1], (int) ($m[2] ?? 0)), JSON_UNESCAPED_UNICODE));
                 }
                 break;
             case 'NewGoogle':
@@ -572,6 +589,10 @@ class KalenderPlus extends IPSModuleStrict
                 $error = '';
                 try {
                     $this->EditGoogle($in, $Ident);
+                } catch (Error $e) {
+                    // Meldungen von PHP können Pfade enthalten und gehören nicht in die Kachel
+                    $error = 'Unerwarteter Fehler, Einzelheiten stehen im Meldungsfenster von Symcon';
+                    $this->LogMessage('Google-Termin: ' . $e->getMessage(), KL_ERROR);
                 } catch (Throwable $e) {
                     $error = $e->getMessage();
                 }
@@ -686,8 +707,8 @@ class KalenderPlus extends IPSModuleStrict
             'next'   => $this->ReadPropertyBoolean('ShowNext') ? array_keys(array_filter(self::CARDS, fn (string $name): bool => $this->ReadPropertyBoolean($name))) : [],
             'bridge' => $this->NextBridge($today),
             'mine'   => $this->MyVacations($today),
-            'side'   => $this->PickList($today, 'side'),
-            'page'   => $this->PickList($today, 'page'),
+            'side'   => $this->SideList($today),
+            'pages'  => $this->PageTabs($today),
             'cals'   => $this->GoogleTargets(),
             'groups' => $groups,
             'ext'    => (object) $this->GoogleDetails($refs),
@@ -696,6 +717,11 @@ class KalenderPlus extends IPSModuleStrict
     }
 
     /** Kennung eines Kalenders für die Kachel. Die geheime Adresse lässt sich daraus nicht ablesen. */
+    private static function SourceKey(string $property, string $data): string
+    {
+        return ($property === 'Calendars' ? 'u' : 'f') . sha1($data);
+    }
+
     private static function CalendarId(string $key): string
     {
         return substr(sha1($key), 0, 16);
@@ -1030,8 +1056,9 @@ class KalenderPlus extends IPSModuleStrict
     private function Soon(string $today): array
     {
         $skip = [];
+        $paged = array_merge([], ...array_column($this->Pages(), 'keys'));
         foreach ($this->Sources() as $key => $source) {
-            if ($source['side'] || $source['page'] || $source['notnext']) {
+            if ($source['side'] || $source['notnext'] || in_array(self::CalendarId($key), $paged, true)) {
                 $skip[self::CalendarId($key)] = true;
             }
         }
@@ -1052,35 +1079,134 @@ class KalenderPlus extends IPSModuleStrict
         return $r;
     }
 
-    /** Kommende Termine der Kalender mit dem Haken "Rechts auflisten" (side) oder "Eigene Seite" (page), der nächste zuerst. null ohne solche Kalender. */
-    private function PickList(string $today, string $flag): ?array
+    /** Kommende Termine der Kalender mit dem Haken "Rechts auflisten", der nächste zuerst. null ohne solche Kalender. */
+    private function SideList(string $today): ?array
     {
         $ids = [];
         foreach ($this->Sources() as $key => $source) {
-            if ($source[$flag]) {
-                $ids[self::CalendarId($key)] = true;
+            if ($source['side']) {
+                $ids[] = self::CalendarId($key);
             }
         }
         if (!$ids) {
             return null;
         }
-        $now = $today === date('Y-m-d') ? date('H:i') : '00:00';
         $count = [];
         $r = [];
-        $list = array_filter($this->Collect($today, Holidays::addDays($today, 400)), static fn (array $e): bool => isset($ids[$e['calendar'] ?? ''])
-            // Heute bereits beendete Termine entfallen. Endet einer um Mitternacht, läuft er bis zum Tagesende
-            && !($e['end'] === $today && isset($e['timeEnd']) && $e['timeEnd'] !== '00:00' && $e['timeEnd'] <= $now));
-        usort($list, static fn (array $a, array $b): int => [$a['start'], $a['time'] ?? '', $a['title']] <=> [$b['start'], $b['time'] ?? '', $b['title']]);
-        foreach ($list as $e) {
+        foreach ($this->Pick($ids, $today, Holidays::addDays($today, 400), $today) as $e) {
             // Je Kalender begrenzt, damit ein ausgeblendeter die anderen nicht verdrängt
-            $count[$e['calendar']] = ($count[$e['calendar']] ?? 0) + 1;
-            if ($count[$e['calendar']] <= ($flag === 'page' ? 100 : 30)) {
-                $r[] = ['g' => $e['calendar'], 'f' => $e['color'], 't' => $e['title'], 's' => $e['start'], 'z' => $e['end'],
-                    'h' => $e['time'] ?? '', 'l' => $e['location'] ?? '', 'days' => Planner::daysBetween($today, $e['start'])];
+            $count[$e['g']] = ($count[$e['g']] ?? 0) + 1;
+            if ($count[$e['g']] <= 30) {
+                $r[] = $e;
             }
         }
-        $title = trim($this->ReadPropertyString($flag === 'page' ? 'PageTitle' : 'SideTitle'));
-        return ['title' => $title === '' ? ($flag === 'page' ? 'Meine Seite' : 'Ausgewählte Termine') : $title, 'list' => $r];
+        $title = trim($this->ReadPropertyString('SideTitle'));
+        return ['title' => $title === '' ? 'Ausgewählte Termine' : $title, 'list' => $r];
+    }
+
+    /** Einträge der gewählten Kalender und Arten in einem Zeitraum, nach Beginn sortiert */
+    private function Pick(array $keys, string $from, string $to, string $today): array
+    {
+        $now = $today === date('Y-m-d') ? date('H:i') : '00:00';
+        $keys = array_fill_keys($keys, true);
+        $list = array_filter($this->Collect($from, $to), static fn (array $e): bool => isset($keys[self::PageKey($e)])
+            // Ab heute entfallen bereits beendete Termine. Endet einer um Mitternacht, läuft er bis zum Tagesende
+            && !($from === $today && $e['end'] === $today && isset($e['timeEnd']) && $e['timeEnd'] !== '00:00' && $e['timeEnd'] <= $now));
+        usort($list, static fn (array $a, array $b): int => [$a['start'], $a['time'] ?? '', $a['title']] <=> [$b['start'], $b['time'] ?? '', $b['title']]);
+        return array_map(static fn (array $e): array => ['g' => self::Group($e), 'c' => $e['cat'], 'f' => $e['color'] ?? null, 't' => $e['title'], 's' => $e['start'], 'z' => $e['end'],
+            'h' => $e['time'] ?? '', 'l' => $e['location'] ?? '', 'days' => Planner::daysBetween($today, $e['start'])], $list);
+    }
+
+    // --- Eigene Seiten -------------------------------------------------------------------------
+
+    /** Kennung eines Eintrags bei der Auswahl für eigene Seiten */
+    private static function PageKey(array $entry): string
+    {
+        return $entry['calendar'] ?? match ($entry['cat']) {
+            'holiday_de', 'holiday_th', 'holiday_own' => 'holiday',
+            'school', 'school_th'                     => 'school',
+            'season', 'special'                       => 'special',
+            default                                   => $entry['cat']
+        };
+    }
+
+    private function Pages(): array
+    {
+        $r = [];
+        foreach (array_slice($this->Rows('Pages'), 0, 20) as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $title = trim((string) ($row['Title'] ?? ''));
+            $keys = [];
+            foreach ($row as $name => $on) {
+                if ($on === true && str_starts_with((string) $name, 'k_')) {
+                    $keys[] = substr($name, 2);
+                }
+            }
+            $r[] = ['title' => $title === '' ? 'Meine Seite' : $title, 'format' => ($row['Format'] ?? '') === 'plan' ? 'plan' : 'list',
+                'weeks' => (bool) ($row['Weeks'] ?? true), 'card' => (bool) ($row['Card'] ?? false), 'keys' => $keys];
+        }
+        return $r;
+    }
+
+    /** Reiter der eigenen Seiten. Mit Karte kommt je Kalender der nächste Termin mit, damit die Kachel ausgeblendete überspringen kann. */
+    private function PageTabs(string $today): array
+    {
+        $r = [];
+        foreach ($this->Pages() as $page) {
+            $next = [];
+            if ($page['card'] && $page['keys']) {
+                foreach ($this->Pick($page['keys'], $today, Holidays::addDays($today, 400), $today) as $e) {
+                    if ($e['days'] >= 0) {
+                        $next[$e['g']] ??= $e;
+                    }
+                }
+            }
+            $r[] = ['title' => $page['title'], 'format' => $page['format'], 'weeks' => $page['weeks'], 'next' => array_values($next)];
+        }
+        return $r;
+    }
+
+    /** Inhalt einer Seite: ohne Jahr die nächsten 400 Tage für die Liste, mit Jahr alles darin für den Planer */
+    private function PagePayload(int $index, int $year): array
+    {
+        $today = date('Y-m-d');
+        $keys = $this->Pages()[$index]['keys'];
+        $list = $year ? $this->Pick($keys, $year . '-01-01', $year . '-12-31', $today) : $this->Pick($keys, $today, Holidays::addDays($today, 400), $today);
+        return ['type' => 'page', 'id' => 'S' . $index . ($year ? '-' . $year : ''), 'today' => $today, 'empty' => !$keys, 'list' => array_slice($list, 0, 1000), 'groups' => $this->Groups()];
+    }
+
+    /** Ergänzt die Liste der Seiten um einen Haken je Kalender. Im Bearbeiten-Fenster stehen sie untereinander. */
+    private function PageForm(array $list): array
+    {
+        $calendars = [];
+        foreach ($this->Sources() as $key => $source) {
+            $calendars['k_' . self::CalendarId($key)] = trim($source['name']) === '' ? 'Ohne Namen' : $source['name'];
+        }
+        $kinds = [];
+        foreach (self::PAGE_KINDS as $kind => $name) {
+            $kinds['k_' . $kind] = $name;
+        }
+        // Auswahl abgeschalteter Kalender behalten, sonst ginge sie beim nächsten Speichern verloren
+        $rest = [];
+        foreach ($this->Rows('Pages') as $row) {
+            foreach (is_array($row) ? $row : [] as $name => $on) {
+                if ($on === true && preg_match('/^k_[0-9a-f]{16}$/', (string) $name) && !isset($calendars[$name])) {
+                    $rest[$name] = 'Zurzeit abgeschalteter Kalender';
+                }
+            }
+        }
+        foreach ($calendars + $kinds + $rest as $name => $caption) {
+            $list['columns'][] = ['name' => $name, 'caption' => $caption, 'width' => '100px', 'add' => false, 'visible' => false, 'edit' => ['type' => 'CheckBox']];
+        }
+        $boxes = static fn (array $names): array => array_map(static fn (string $name, string $caption): array => ['type' => 'CheckBox', 'name' => $name, 'caption' => $caption], array_keys($names), $names);
+        array_push($list['form'], ['type' => 'Label', 'caption' => 'Verknüpfte Kalender und Dateien', 'bold' => true], ...($calendars ? $boxes($calendars) : [['type' => 'Label', 'caption' => 'Noch keine. Neue Kalender erscheinen hier nach "Änderungen übernehmen".']]));
+        array_push($list['form'], ['type' => 'Label', 'caption' => 'Einträge aus dem Modul', 'bold' => true], ...$boxes($kinds));
+        if ($rest) {
+            array_push($list['form'], ['type' => 'Label', 'caption' => 'Abgeschaltet', 'bold' => true], ...$boxes($rest));
+        }
+        return $list;
     }
 
     /**
@@ -1406,7 +1532,12 @@ class KalenderPlus extends IPSModuleStrict
         };
         $base = rtrim(IPS_GetKernelDir(), '/\\') . DIRECTORY_SEPARATOR;
         $advice = ' Bitte verschiebe sie nach ' . self::KeyFolder() . '. Gefunden wurde: ' . $file;
-        if ($inside($base . 'webfront')) {
+        // Seit Symcon 7.0 liegen user und skins direkt im Symcon-Verzeichnis, vorher in webfront
+        $served = [];
+        foreach ([$base, rtrim(IPS_GetKernelDirEx(), '/\\') . DIRECTORY_SEPARATOR] as $dir) {
+            array_push($served, $dir . 'webfront', $dir . 'web', $dir . 'user', $dir . 'skins');
+        }
+        if (array_filter($served, $inside)) {
             throw new RuntimeException('Die Schlüsseldatei liegt in einem Ordner, den der Webserver ausliefert, und wird deshalb nicht verwendet. Erstelle sicherheitshalber einen neuen Schlüssel.' . $advice);
         }
         if ($inside($base . 'modules') || $inside(__DIR__ . '/..')) {
@@ -2035,7 +2166,7 @@ class KalenderPlus extends IPSModuleStrict
                 if (!($row['Active'] ?? true) || $data === '') {
                     continue;
                 }
-                $r[($field === 'URL' ? 'u' : 'f') . sha1($data)] = [
+                $r[self::SourceKey($property, $data)] = [
                     'name'  => (string) ($row['Name'] ?? ''),
                     'file'  => $field === 'Data',
                     'gid'   => $field === 'URL' ? Google::calendarId($data) : '',
@@ -2044,7 +2175,6 @@ class KalenderPlus extends IPSModuleStrict
                     'insecure' => (bool) ($row['Insecure'] ?? false),
                     'busy'     => (bool) ($row['Busy'] ?? false),
                     'side'     => $field === 'URL' && ($row['Side'] ?? false),
-                    'page'     => (bool) ($row['Page'] ?? false),
                     'notnext'  => (bool) ($row['NotNext'] ?? false),
                     'cat'   => (string) ($row['Category'] ?? 'event'),
                     'color' => sprintf('#%06X', max(0, (int) ($row['Color'] ?? 0x3B82F6)) & 0xFFFFFF)
