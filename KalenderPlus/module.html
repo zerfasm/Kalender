@@ -88,12 +88,14 @@
   #next3 > button { display: none; width: 100%; height: 30px; padding: 0; background: none; font-weight: 700; text-align: left; }
   #next3 > button::after { content: "▾"; float: right; color: var(--dim); }
   #next3.shut > button::after { content: "▸"; }
-  .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .cards { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cards .card { flex: 1 1 0; min-width: 0; }
   .card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; align-content: start; align-items: baseline; height: auto; padding: 6px 10px; text-align: left; border-left: 3px solid var(--c); font-size: 12px; }
   .card:disabled { cursor: default; }
   .card:disabled:hover { background: var(--soft); }
   .card > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .k, .card .w, .card .x { color: var(--dim); font-size: 11px; }
+  .card .near { background: var(--acc); color: var(--on-accent-color, #fff); border-radius: 8px; padding: 0 7px; font-weight: 700; }
   .card .t { font-size: 13px; font-weight: 700; }
   .card .t, .card .x { grid-column: 1 / -1; }
   #none { color: var(--fg); font-weight: 700; flex: 1 0 100%; }
@@ -174,10 +176,11 @@
   .legend span { display: flex; align-items: center; gap: 5px; }
   @container (max-width: 599px) { .week-grid { display: none; } .week-list { display: block; } .bar .tabs { flex: 1 0 100%; } .tabs button { padding: 0 2px; font-size: 12px; } #filter span { display: none; } #filter svg { display: inline; } #filter { padding: 0 8px; } }
   .mini { display: none; }
+  @container (max-width: 1199px) { .cards .card { flex-basis: 30%; } }
   @container (max-width: 599px) {
     #next3 > button { display: block; }
     #next3.shut .cards { display: none; }
-    .cards { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+    .cards { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .card { grid-template-columns: 68px minmax(0, 1fr) auto; padding: 4px 8px; }
     .card .k { grid-column: 1; grid-row: 1; }
     .card .t { grid-column: 2; grid-row: 1; }
@@ -217,7 +220,7 @@
       <div class="tabs" id="tabs" role="group" aria-label="Ansicht"></div>
       <div id="none" role="status" hidden>Keine Einträge. Mindestens einen Kalender anhaken.</div>
       <div class="stats" id="stats"></div>
-      <section id="next3" aria-label="Freie Tage" hidden><button type="button" aria-expanded="true">Freie Tage</button><div class="cards"></div></section>
+      <section id="next3" aria-label="Auf einen Blick" hidden><button type="button" aria-expanded="true">Auf einen Blick</button><div class="cards"></div></section>
     </div>
     <div id="view"></div>
     <aside>
@@ -354,7 +357,14 @@
       m.days.forEach(function (d) { d.all = d.all || d.e; d.e = d.all.filter(function (e) { return shown(e.g); }); });
       m.every = m.every || m.up;
       var kinds = {};
-      m.up = m.every.filter(function (u) { if (!shown(u.g) || kinds[u.of]) return false; return kinds[u.of] = true; });
+      m.up = [];
+      m.every.forEach(function (u) {
+        var first = kinds[u.of];
+        if (!shown(u.g)) return;
+        if (!first) { m.up.push(kinds[u.of] = Object.assign({}, u)); return; }
+        // Zwei Tonnen oder Geburtstage am selben Tag aus verschiedenen Kalendern gehören zusammen
+        if ((u.of === 'waste' || u.of === 'birthday') && u.days === first.days && first.title.split(', ').indexOf(u.title) < 0) first.title += ', ' + u.title;
+      });
     } else if (m.type === 'year') {
       Object.keys(m.days).forEach(function (k) {
         var d = m.days[k], list = (d.e || []).filter(function (e) { return shown(e[1]); });
@@ -414,7 +424,7 @@
     count();
   }
 
-  /** Klappt den Bereich "Freie Tage" auf schmalen Geräten ein. */
+  /** Klappt den Bereich "Auf einen Blick" auf schmalen Geräten ein. */
   function fold(shut) {
     $('next3').classList.toggle('shut', shut);
     $('next3').firstChild.setAttribute('aria-expanded', shut ? 'false' : 'true');
@@ -1053,22 +1063,26 @@
     return form;
   }
 
-  /** Karten mit dem nächsten Feiertag, Brückentag und Urlaub. Ein Tipp springt zu dem Tag. */
+  /** Karten mit Feiertag, Brückentag, Urlaub, Geburtstag und Müllabfuhr, der nächste Termin zuerst. Ein Tipp springt zu dem Tag. */
   function next3(m) {
     var box = $('next3').querySelector('.cards'), find = function (of) { return m.up.find(function (u) { return u.of === of; }); };
     var short = function (d) { return weekday(d).slice(0, 2) + ', ' + d.slice(8) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); };
     var span = function (a, b) { return a === b ? short(a) : a.slice(8) + '.' + a.slice(5, 7) + '.' + (a.slice(0, 4) === b.slice(0, 4) ? '' : a.slice(0, 4)) + ' – ' + b.slice(8) + '.' + b.slice(5, 7) + '.' + b.slice(0, 4); };
     var need = function (n) { return n + (n === 1 ? ' Urlaubstag' : ' Urlaubstage'); };
     var de = find('holiday_de'), th = find('holiday_th'), v = find('vacation'), b = m.bridge.date ? m.bridge : null, h = de || th;
+    var g = find('birthday'), w = find('waste'), age = g && g.title.match(/^([^()]+) \((\d+\. Geburtstag)\)$/);
     box.replaceChildren();
     [['Feiertag', 'holiday', h ? h.cat : 'holiday_de', h, h && h.title + (de ? '' : ' (Thailand)'), h && short(h.date), de && th && 'Thailand: ' + th.title + ', ' + th.date.slice(8) + '.' + th.date.slice(5, 7) + '.', 'Kein Feiertag in Sicht'],
       ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why],
-      ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant']].forEach(function (x) {
-      if (!x[3] && x[1] && !shown(x[1])) return;
+      ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant'],
+      // Ohne Geburtstage oder Müllabfuhr im Kalender entfallen diese Karten ganz
+      ['Geburtstag', '', 'birthday', g, age ? age[1] : g && g.title, g && short(g.date), age && age[2], ''],
+      ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', '']].sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
+      if (!x[3] && (!x[7] || x[1] && !shown(x[1]))) return;
       var card = colour(el('button', 'card'), { c: x[2], f: x[3] && x[3].color });
       card.type = 'button';
       card.appendChild(el('span', 'k', x[0]));
-      if (x[3]) card.appendChild(el('span', 'w', inDays(x[3].days)));
+      if (x[3]) card.appendChild(el('span', 'w' + (x[3].days < 2 ? ' near' : ''), inDays(x[3].days)));
       card.appendChild(el('span', 't', x[3] ? x[4] : x[7]));
       if (x[3]) {
         card.appendChild(el('span', 'x', x[5]));
@@ -1086,7 +1100,7 @@
     ul.replaceChildren();
     next3(m);
     m.up.forEach(function (u) {
-      if (m.next && ['holiday_de', 'holiday_th', 'vacation'].indexOf(u.of) >= 0) return; // steht in den Karten
+      if (m.next && ['holiday_de', 'holiday_th', 'vacation', 'birthday', 'waste'].indexOf(u.of) >= 0) return; // steht in den Karten
       var li = item({ c: u.cat, f: u.color, t: u.title, h: inDays(u.days) });
       li.querySelector('.sub') && (li.querySelector('.sub').textContent = german(u.date));
       ul.appendChild(li);

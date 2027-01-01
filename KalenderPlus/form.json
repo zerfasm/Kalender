@@ -50,7 +50,7 @@
         {
             "type": "CheckBox",
             "name": "ShowNext",
-            "caption": "Bereich \"Freie Tage\" mit Feiertag, Brückentag und Urlaub über dem Kalender anzeigen"
+            "caption": "Bereich \"Auf einen Blick\" mit Feiertag, Brückentag, Urlaub, Geburtstag und Müllabfuhr über dem Kalender anzeigen"
         },
         {
             "type": "Select",
