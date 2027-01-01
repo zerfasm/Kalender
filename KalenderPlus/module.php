@@ -678,6 +678,7 @@ class KalenderPlus extends IPSModuleStrict
             'up'     => $up,
             'next'   => $this->ReadPropertyBoolean('ShowNext'),
             'bridge' => $this->NextBridge($today),
+            'mine'   => $this->MyVacations($today),
             'cals'   => $this->GoogleTargets(),
             'groups' => $groups,
             'ext'    => (object) $this->GoogleDetails($refs),
@@ -1011,6 +1012,57 @@ class KalenderPlus extends IPSModuleStrict
             $need += (int) $this->IsRegularWork($date, $day);
         }
         return ['end' => $end, 'need' => $need];
+    }
+
+    /**
+     * Im Modul und in der Kachel eingetragener Urlaub, der noch läuft oder bevorsteht, ohne verknüpfte Kalender.
+     * Von einer Wiederholung steht nur der nächste Urlaub in der Liste.
+     */
+    private function MyVacations(string $today): array
+    {
+        $limit = Holidays::addDays($today, 1100);
+        $r = [];
+        $add = static function (array $v, string $title, string $from, string $to) use (&$r, $today): void
+        {
+            if ($to >= $today) {
+                $r[] = ['t' => $title, 's' => $from, 'z' => $to, 'v' => Planner::away($v, $from, $to) !== []];
+            }
+        };
+        foreach ($this->ConfiguredVacations() as $v) {
+            $add($v, $v['name'], $v['from'], $v['to']);
+        }
+        foreach ($this->Entries() as $v) {
+            if ($v['cat'] !== 'vacation') {
+                continue;
+            }
+            $end = $v['timeEnd'] === '00:00' && $v['to'] > $v['from'] ? Holidays::addDays($v['to'], -1) : $v['to'];
+            $start = $v['repeat'] === '' ? $v['from'] : (Planner::occurrences($v['from'], $end, $v['repeat'], $v['until'], $today, $limit)[0] ?? '');
+            if ($start !== '') {
+                $add($v, $v['title'], $start, Holidays::addDays($start, Planner::daysBetween($v['from'], $end)));
+            }
+        }
+        usort($r, static fn (array $a, array $b): int => [$a['s'], $a['z']] <=> [$b['s'], $b['z']]);
+        $r = array_slice($r, 0, 30);
+        if (!$r) {
+            return [];
+        }
+        // Mit Rand, damit angrenzende freie Tage mitzählen
+        $map = $this->DayMap(Holidays::addDays(max($r[0]['s'], Holidays::addDays($today, -366)), -31), Holidays::addDays(min(max(array_column($r, 'z')), $limit), 31));
+        foreach ($r as &$v) {
+            $v['n'] = 0;
+            for ($d = $v['s']; $d <= min($v['z'], $limit); $d = Holidays::addDays($d, 1)) {
+                $v['n'] += (int) (isset($map[$d]) && $this->IsRegularWork($d, $map[$d]));
+            }
+            // Freie Tage am Stück, gezählt wie bei den Brückentagen
+            $v['free'] = Planner::daysBetween($v['s'], $v['z']) + 1;
+            foreach ([[$v['s'], -1], [$v['z'], 1]] as [$d, $step]) {
+                for ($d = Holidays::addDays($d, $step); isset($map[$d]) && !$this->IsWork($d, $map[$d]); $d = Holidays::addDays($d, $step)) {
+                    $v['free']++;
+                }
+            }
+            $v['days'] = Planner::daysBetween($today, $v['s']);
+        }
+        return $r;
     }
 
     /** Nächster Brückentag wie im Planer, sonst der Grund, warum es keinen gibt */

@@ -640,6 +640,30 @@ class KalenderPlusTest extends TestCaseSymconValidation
         return $this->Google('SaveGoogle', ['ref' => $e['x'], 'was' => $was, 'scope' => $scope] + $new + $was);
     }
 
+    public function testMyVacations(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $list = static fn (string $today): array => (new ReflectionMethod($module, 'MyVacations'))->invoke($module, $today);
+        $this->assertSame([], $list('2027-01-01'));
+        IPS_SetProperty($this->id, 'Vacations', json_encode([
+            ['Name' => 'Sommer', 'From' => '28.06.2027', 'To' => '16.07.2027', 'Away' => true],
+            ['Name' => 'Alt', 'From' => '01.12.2026', 'To' => '31.12.2026'],
+            ['Name' => 'Winter', 'From' => '28.12.2026', 'To' => '08.01.2027']
+        ]));
+        IPS_SetProperty($this->id, 'Files', json_encode([self::fileRow('Fremd', 'vacation', self::calendar("DTSTART;VALUE=DATE:20270201\r\nSUMMARY:Fremder Urlaub"))]));
+        IPS_ApplyChanges($this->id);
+        foreach ([['title' => 'Ostern', 'from' => '2027-03-30', 'to' => '2027-04-02'], ['title' => 'Jubiläum', 'from' => '2020-05-03', 'to' => '2020-05-04', 'repeat' => 'year'], ['title' => 'Termin', 'cat' => 'event', 'from' => '2027-02-02', 'to' => '2027-02-02']] as $e) {
+            $module->RequestAction('SaveEntry', json_encode($e + ['cat' => 'vacation', 'home' => true]));
+        }
+        PKAL_Synchronize($this->id);
+        $r = $list('2027-01-01');
+        // 1. Januar ist Feiertag, 29. März Ostermontag liegt vor dem Urlaub, 3. Mai 2027 ist ein Montag
+        // Vor dem Winterurlaub liegt direkt der Urlaub vom Dezember, frei ist damit 1.12. bis 10.1.
+        $this->assertSame([['Winter', '2026-12-28', '2027-01-08', 9, 41, false, -4], ['Ostern', '2027-03-30', '2027-04-02', 4, 10, false, 88], ['Jubiläum', '2027-05-03', '2027-05-04', 2, 4, false, 122], ['Sommer', '2027-06-28', '2027-07-16', 15, 23, true, 178]],
+            array_map(static fn (array $v): array => [$v['t'], $v['s'], $v['z'], $v['n'], $v['free'], $v['v'], $v['days']], $r));
+        $this->assertSame('Ostern', $list('2027-01-09')[0]['t'], 'Vergangener Urlaub entfällt');
+    }
+
     public function testEntryHeight(): void
     {
         $module = IPS\InstanceManager::getInstanceInterface($this->id);

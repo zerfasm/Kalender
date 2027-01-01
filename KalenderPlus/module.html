@@ -106,7 +106,7 @@
   #filter[data-some] { box-shadow: inset 0 0 0 2px var(--acc); }
   button.del { color: var(--error-color, #dc2626); }
   input, select { font: inherit; color: var(--fg); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; height: 36px; padding: 0 8px; width: 100%; min-width: 0; }
-  .next { display: none; }
+  .next, .next[hidden] { display: none; }
   .tabs { display: flex; gap: 2px; background: var(--soft); border-radius: 10px; padding: 2px; }
   .tabs button { flex: 1; background: none; height: 32px; min-width: 0; padding: 0 9px; }
   .tabs button[aria-pressed=true] { background: var(--acc); color: var(--on-accent-color, #fff); }
@@ -202,8 +202,9 @@
     [data-mode] .wrap { grid-template-rows: auto auto minmax(min-content, 1fr); }
     [data-mode=year] .wrap, [data-mode=list] .wrap, [data-mode=plan] .wrap { grid-template-rows: auto auto minmax(0, 1fr); }
     [data-mode] aside { display: flex; order: 0; grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow: auto; }
-    .next { display: block; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; }
-    [data-mode=year] .next, [data-mode=list] .next, [data-mode=plan] .next { border: 0; padding: 0; margin: 0; }
+    .next:not([hidden]) { display: block; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; }
+    [data-mode=year] #mine, [data-mode=list] #mine, [data-mode=plan] #mine { margin-top: 6px; }
+    [data-mode=year] .next:not(#mine), [data-mode=list] .next:not(#mine), [data-mode=plan] .next:not(#mine) { border: 0; padding: 0; margin: 0; }
   }
   @container (max-height: 300px) or (max-width: 270px) {
     .wrap, #win, #pick { display: none; }
@@ -231,6 +232,7 @@
       <div id="detail" class="pick"></div>
       <div id="edit" class="pick"></div>
       <div class="next"><h2>Als Nächstes</h2><ul id="up"></ul></div>
+      <div class="next" id="mine"><h2>Meine Urlaube</h2><ul></ul></div>
     </aside>
   </div>
   <div class="mini" id="mini"></div>
@@ -1107,11 +1109,11 @@
   }
 
   /** Karten mit Feiertag, Brückentag, Urlaub, Geburtstag und Müllabfuhr, der nächste Termin zuerst. Ein Tipp springt zu dem Tag. */
+  var short = function (d) { return weekday(d).slice(0, 2) + ', ' + d.slice(8) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); };
+  var span = function (a, b) { return a === b ? short(a) : a.slice(8) + '.' + a.slice(5, 7) + '.' + (a.slice(0, 4) === b.slice(0, 4) ? '' : a.slice(0, 4)) + ' – ' + b.slice(8) + '.' + b.slice(5, 7) + '.' + b.slice(0, 4); };
+  var need = function (n) { return n + (n === 1 ? ' Urlaubstag' : ' Urlaubstage'); };
   function next3(m) {
     var box = $('next3').querySelector('.cards'), find = function (of) { return m.up.find(function (u) { return u.of === of; }); };
-    var short = function (d) { return weekday(d).slice(0, 2) + ', ' + d.slice(8) + '.' + d.slice(5, 7) + '.' + d.slice(0, 4); };
-    var span = function (a, b) { return a === b ? short(a) : a.slice(8) + '.' + a.slice(5, 7) + '.' + (a.slice(0, 4) === b.slice(0, 4) ? '' : a.slice(0, 4)) + ' – ' + b.slice(8) + '.' + b.slice(5, 7) + '.' + b.slice(0, 4); };
-    var need = function (n) { return n + (n === 1 ? ' Urlaubstag' : ' Urlaubstage'); };
     var de = find('holiday_de'), th = find('holiday_th'), v = find('vacation'), b = m.bridge.date ? m.bridge : null, h = de || th;
     var g = find('birthday'), w = find('waste'), age = g && g.title.match(/^([^()]+) \((\d+\. Geburtstag)\)$/);
     box.replaceChildren();
@@ -1138,7 +1140,27 @@
     $('next3').hidden = !m.next || !groups.some(function (g) { return shown(g.id); });
   }
 
+  /** Selbst eingetragener Urlaub. Ein Tipp springt zum Beginn, bei laufendem Urlaub zu heute. */
+  function mine(m) {
+    var ul = $('mine').querySelector('ul');
+    ul.replaceChildren();
+    $('mine').hidden = !shown('vacation');
+    (m.mine || []).forEach(function (v) {
+      var li = item({ c: 'vacation', t: v.t, h: v.days > 0 ? inDays(v.days) : 'läuft' }), go = function () { select(v.days > 0 ? v.s : today, mode === 'year' || mode === 'list' || mode === 'plan' ? 'month' : undefined); };
+      li.querySelector('.sub').textContent = span(v.s, v.z);
+      li.querySelector('.t').appendChild(el('div', 'sub', need(v.n) + ', ' + v.free + (v.free === 1 ? ' Tag frei' : ' Tage frei') + (v.v ? ', verreist' : '')));
+      li.classList.add('tap');
+      li.tabIndex = 0;
+      li.setAttribute('role', 'button');
+      li.addEventListener('click', go);
+      li.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } });
+      ul.appendChild(li);
+    });
+    if (!ul.children.length) ul.appendChild(el('li', 'sub', 'Kein Urlaub eingetragen'));
+  }
+
   function upcoming(m) {
+    mine(m);
     var ul = $('up');
     ul.replaceChildren();
     next3(m);
