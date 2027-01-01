@@ -34,9 +34,9 @@
   .hol .num { color: var(--holiday_de); font-weight: 700; }
   .hol.th .num { color: color-mix(in srgb, var(--holiday_th) 75%, var(--fg)); }
   .today .num, .today.hol .num { background: var(--acc); color: var(--on-accent-color, #fff); }
-  .chip { display: none; font-size: 11px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 7px; position: relative; flex: none; }
+  .chip { display: none; font-size: var(--entry-font, 12px); line-height: var(--entry, 22px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 7px; position: relative; flex: none; }
   .chip::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--c); }
-  .more { font-size: 11px; line-height: 18px; color: var(--dim); padding-left: 7px; flex: none; }
+  .more { font-size: var(--entry-font, 12px); line-height: var(--entry, 22px); color: var(--dim); padding-left: 7px; flex: none; }
   .dots { display: flex; gap: 3px; flex-wrap: wrap; padding-left: 4px; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
   .bands { position: absolute; left: 0; right: 0; bottom: 0; }
@@ -740,6 +740,7 @@
   }
 
   /** Zeigt je Tag so viele Einträge, wie in das Feld passen, und darunter die Zahl der übrigen. */
+  var entry = 22; // Höhe eines Eintrags
   function fit() {
     if (mode !== 'month') return;
     var cells = Array.prototype.map.call($('view').querySelectorAll('.day'), function (cell) {
@@ -749,7 +750,7 @@
       return { cell: cell, chips: chips };
     });
     // Bis zu sechs Einträge je Tag bleiben immer lesbar. Höher wird nur die Woche, die es braucht.
-    var grid = $('view').querySelector('.grid'), low = [], need = 21, high = 21, line = 20;
+    var grid = $('view').querySelector('.grid'), low = [], need = 21, high = 21, line = entry + 2;
     var chips = cells.some(function (x) { return x.chips.length && x.chips[0].offsetHeight; });
     for (var w = 0; w < cells.length; w += 7) {
       var most = 0, bands = 0;
@@ -1194,6 +1195,11 @@
     sift(m);
     if (m.groups) setGroups(m.groups);
     if (m.mark) $('app').dataset.mark = m.mark;
+    if (m.height) {
+      entry = m.height;
+      $('app').style.setProperty('--entry', entry + 'px');
+      $('app').style.setProperty('--entry-font', (entry < 20 ? 11 : 12) + 'px');
+    }
     // Antworten für andere Geräte füllen nur den Zwischenspeicher
     if (key() === id) { render(); } else if (m.month === today.slice(0, 7)) { upcoming(m); mini(); }
   };

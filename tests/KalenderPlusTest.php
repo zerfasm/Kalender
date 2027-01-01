@@ -640,6 +640,18 @@ class KalenderPlusTest extends TestCaseSymconValidation
         return $this->Google('SaveGoogle', ['ref' => $e['x'], 'was' => $was, 'scope' => $scope] + $new + $was);
     }
 
+    public function testEntryHeight(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $height = fn (): int => (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, '2027-01')['height'];
+        $this->assertSame(22, $height());
+        foreach ([18 => 18, 20 => 20, 5 => 18, 500 => 22] as $set => $expected) {
+            IPS_SetProperty($this->id, 'EntryHeight', $set);
+            IPS_ApplyChanges($this->id);
+            $this->assertSame($expected, $height());
+        }
+    }
+
     public function testGoogleKeyFromFolder(): void
     {
         $cals = ['eins@group.calendar.google.com' => ['name' => 'Privat', 'role' => 'writer', 'events' => ['arzt' => self::Timed('arzt', 'Zahnarzt', '2027-06-10 10:00', '2027-06-10 11:00')]]];

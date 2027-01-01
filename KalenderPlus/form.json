@@ -88,6 +88,25 @@
             ]
         },
         {
+            "type": "Select",
+            "name": "EntryHeight",
+            "caption": "Höhe der Einträge in Monat und Woche",
+            "options": [
+                {
+                    "caption": "Klein (18 Pixel)",
+                    "value": 18
+                },
+                {
+                    "caption": "Mittel (20 Pixel)",
+                    "value": 20
+                },
+                {
+                    "caption": "Groß (22 Pixel)",
+                    "value": 22
+                }
+            ]
+        },
+        {
             "type": "ExpansionPanel",
             "caption": "Feiertage und Schulferien",
             "expanded": true,

@@ -61,6 +61,7 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('DefaultView', 'month');
         $this->RegisterPropertyBoolean('ShowNext', true);
         $this->RegisterPropertyString('MarkStyle', 'bar');
+        $this->RegisterPropertyInteger('EntryHeight', 22);
         foreach (['Vacations', 'VacationAdjust', 'Birthdays', 'Memorials', 'Calendars', 'Files', 'ReminderTargets', 'Rules'] as $name) {
             $this->RegisterPropertyString($name, '[]');
         }
@@ -670,6 +671,7 @@ class KalenderPlus extends IPSModuleStrict
             'today'  => $today,
             'edit'   => $this->ReadPropertyBoolean('TileEdit'),
             'mark'   => $this->ReadPropertyString('MarkStyle'),
+            'height' => max(18, min(22, $this->ReadPropertyInteger('EntryHeight'))),
             'season' => Holidays::season($today, $this->ReadPropertyInteger('SeasonMode') === 1, $this->Zone()),
             'stats'  => $stats,
             'days'   => $days,
