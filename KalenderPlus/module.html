@@ -36,6 +36,7 @@
   .today .num, .today.hol .num { background: var(--acc); color: var(--on-accent-color, #fff); }
   .chip { display: none; font-size: 11px; line-height: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 7px; position: relative; flex: none; }
   .chip::before { content: ""; position: absolute; left: 0; top: 2px; bottom: 2px; width: 3px; border-radius: 2px; background: var(--c); }
+  .more { font-size: 11px; line-height: 15px; color: var(--dim); padding-left: 7px; flex: none; }
   .dots { display: flex; gap: 3px; flex-wrap: wrap; padding-left: 4px; }
   .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--c); flex: none; }
   .bands { position: absolute; left: 0; right: 0; bottom: 0; }
@@ -190,8 +191,10 @@
   }
   @container (max-height: 420px) { #next3 { display: none; } }
   @container (min-width: 640px) and (min-height: 420px) {
-    .grid { grid-template-rows: 20px repeat(var(--rows, 6), minmax(74px, 1fr)); }
-    .chip { display: block; } .dots { display: none; }
+    .grid { grid-template-rows: 20px var(--weeks, repeat(var(--rows, 6), minmax(58px, 1fr))); max-height: var(--high, none); contain: size; contain-intrinsic-height: var(--need, 311px); }
+    /* Volle Tage sollen nicht alle Wochen höher machen, was nicht passt, zählt fit() */
+    .grid > .day { contain: size; }
+    .chip { display: block; } .dots { display: none; } .chip[hidden] { display: none; }
   }
   @container (min-width: 900px) and (min-height: 380px) {
     .wrap { grid-template: auto auto minmax(min-content, 1fr) / minmax(0, 1fr) 270px; column-gap: 18px; }
@@ -469,6 +472,7 @@
     if (mode !== 'year' && mode !== 'list' && mode !== 'plan') detail(find(data, selected), data);
     if (month) upcoming(month);
     mini();
+    fit();
   }
 
   function find(m, d) { return m.days.find(function (x) { return x.d === d; }); }
@@ -733,6 +737,43 @@
       grid.appendChild(cell);
     });
     return grid;
+  }
+
+  /** Zeigt je Tag so viele Einträge, wie in das Feld passen, und darunter die Zahl der übrigen. */
+  function fit() {
+    if (mode !== 'month') return;
+    var cells = Array.prototype.map.call($('view').querySelectorAll('.day'), function (cell) {
+      var old = cell.querySelector('.more'), chips = cell.querySelectorAll('.chip');
+      if (old) old.remove();
+      Array.prototype.forEach.call(chips, function (c) { c.hidden = false; });
+      return { cell: cell, chips: chips };
+    });
+    // Bis zu sechs Einträge je Tag bleiben immer lesbar. Höher wird nur die Woche, die es braucht.
+    var grid = $('view').querySelector('.grid'), low = [], need = 21, high = 21;
+    var chips = cells.some(function (x) { return x.chips.length && x.chips[0].offsetHeight; });
+    for (var w = 0; w < cells.length; w += 7) {
+      var most = 0, bands = 0;
+      cells.slice(w, w + 7).forEach(function (x) {
+        most = Math.max(most, x.chips.length);
+        bands = Math.max(bands, x.cell.querySelector('.bands').offsetHeight);
+      });
+      var base = 28 + bands, more = most > 6 ? 17 : 0;
+      var min = Math.max(58, base + 17 * Math.min(6, most) + more);
+      low.push('minmax(' + min + 'px, 1fr)');
+      need += min;
+      high += base + 102 + more;
+    }
+    grid.style.setProperty('--weeks', low.join(' '));
+    grid.style.setProperty('--need', need + 'px');
+    grid.style.setProperty('--high', high + 'px');
+    cells.forEach(function (x) {
+      x.room = chips ? Math.max(1, Math.floor((x.cell.clientHeight - 27 - x.cell.querySelector('.bands').offsetHeight) / 17)) : 99;
+    });
+    cells.forEach(function (x) {
+      if (x.chips.length <= x.room) return;
+      for (var i = x.room - 1; i < x.chips.length; i++) x.chips[i].hidden = true;
+      x.cell.insertBefore(el('span', 'more', '+' + (x.chips.length - x.room + 1) + (x.room > 1 ? ' weitere' : ' Einträge')), x.cell.querySelector('.dots'));
+    });
   }
 
   function detail(d, m) {
@@ -1179,6 +1220,7 @@
   });
   $('filter').addEventListener('click', function () { togglePick($('pick').hidden); });
   document.addEventListener('click', function (ev) { if (!$('pick').contains(ev.target) && !$('filter').contains(ev.target)) togglePick(false); }, true);
+  if (window.ResizeObserver) new ResizeObserver(fit).observe($('view'));
   // Zeitmarke nachführen, ohne ein offenes Formular zu stören
   setInterval(function () { if (selected && (mode === 'day' || mode === 'week') && !adding) render(); }, 60000);
 })();
