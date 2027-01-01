@@ -98,7 +98,7 @@
   .card > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .card .k, .card .w, .card .x { color: var(--dim); font-size: 11px; }
   .card .near { background: var(--acc); color: var(--on-accent-color, #fff); border-radius: 8px; padding: 0 7px; font-weight: 700; }
-  .card .t { font-size: 13px; font-weight: 700; }
+  .card .t { font-size: 13px; font-weight: 700; line-height: 1.25; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
   .card .t, .card .x { grid-column: 1 / -1; }
   #none { color: var(--fg); font-weight: 700; flex: 1 0 100%; }
   #none[hidden], [data-mode=plan] #filter { display: none; }
@@ -106,6 +106,7 @@
   #filter[data-some] { box-shadow: inset 0 0 0 2px var(--acc); }
   button.del { color: var(--error-color, #dc2626); }
   input, select { font: inherit; color: var(--fg); background: var(--soft); border: 1px solid var(--line); border-radius: 8px; height: 36px; padding: 0 8px; width: 100%; min-width: 0; }
+  #detail .shut { display: none; float: right; min-width: 30px; height: 30px; padding: 0; font-size: 16px; }
   .next, .next[hidden] { display: none; }
   .tabs { display: flex; gap: 2px; background: var(--soft); border-radius: 10px; padding: 2px; }
   .tabs button { flex: 1; background: none; height: 32px; min-width: 0; padding: 0 9px; }
@@ -202,6 +203,8 @@
     [data-mode] .wrap { grid-template-rows: auto auto minmax(min-content, 1fr); }
     [data-mode=year] .wrap, [data-mode=list] .wrap, [data-mode=plan] .wrap { grid-template-rows: auto auto minmax(0, 1fr); }
     [data-mode] aside { display: flex; order: 0; grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow: auto; }
+    [data-mode=month]:not(.open) #detail { display: none; }
+    [data-mode=month] #detail .shut { display: block; }
     .next:not([hidden]) { display: block; border-top: 1px solid var(--line); padding-top: 10px; margin-top: 6px; }
     [data-mode=year] .own, [data-mode=list] .own, [data-mode=plan] .own { margin-top: 6px; }
     [data-mode=year] .next:not(.own), [data-mode=list] .next:not(.own), [data-mode=plan] .next:not(.own) { border: 0; padding: 0; margin: 0; }
@@ -251,7 +254,7 @@
   var REPEATS = [['', 'Nie'], ['week', 'Jede Woche'], ['2week', 'Alle 2 Wochen'], ['4week', 'Alle 4 Wochen'], ['month', 'Jeden Monat'], ['year', 'Jedes Jahr']];
   var BANDS = ['vacation', 'school', 'school_th'];
   var VIEWS = [['day', 'Tag'], ['week', 'Woche'], ['month', 'Monat'], ['year', 'Jahr'], ['list', 'Liste'], ['plan', 'Planer']];
-  var cache = {}, mode = 'month', today = null, selected = null, adding = null, scrollTo = true, formKey = '', waiting = null, back = null;
+  var cache = {}, mode = 'month', today = null, selected = null, adding = null, scrollTo = true, formKey = '', waiting = null, back = null, opened = false;
   var groups = [], hidden = {}, store = '';
   var $ = function (id) { return document.getElementById(id); };
 
@@ -318,7 +321,9 @@
   function show() {
     if (cache[key()]) { render(); } else { requestAction('Load', key()); }
   }
-  function select(d, newMode, preset) {
+  /** Mit open zeigt der Monat auf breiten Kacheln rechts auch die Angaben zum Tag. */
+  function select(d, newMode, preset, open) {
+    opened = !!open;
     selected = d; adding = preset || null; formKey = ''; scrollTo = true;
     if (newMode) mode = newMode;
     if (mode === 'plan') togglePick(false);
@@ -455,6 +460,7 @@
     var data = cache[key()];
     if (!data) return;
     $('app').dataset.mode = mode;
+    $('app').classList.toggle('open', opened);
     var style = getComputedStyle(document.body), now = style.color + style.getPropertyValue('--bg');
     if (now !== theme) { theme = now; shades = {}; }
     Array.prototype.forEach.call($('tabs').children, function (b) { b.setAttribute('aria-pressed', b.dataset.view === mode ? 'true' : 'false'); });
@@ -736,7 +742,7 @@
       });
       cell.appendChild(dots);
       cell.appendChild(bands);
-      cell.addEventListener('click', function () { select(d.d); });
+      cell.addEventListener('click', function () { select(d.d, undefined, null, !(opened && selected === d.d)); });
       grid.appendChild(cell);
     });
     return grid;
@@ -745,7 +751,7 @@
   /** Zeigt je Tag so viele Einträge, wie in das Feld passen, und darunter die Zahl der übrigen. */
   var entry = 22; // Höhe eines Eintrags
   function fit() {
-    if (mode !== 'month') return;
+    if (mode !== 'month' || !$('view').querySelector('.grid')) return;
     var cells = Array.prototype.map.call($('view').querySelectorAll('.day'), function (cell) {
       var old = cell.querySelector('.more'), chips = cell.querySelectorAll('.chip');
       if (old) old.remove();
@@ -784,6 +790,11 @@
     var box = $('detail'), edit = $('edit');
     box.replaceChildren();
     if (!d) { edit.replaceChildren(); return; }
+    var close = el('button', 'shut', '×');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Tag schließen');
+    close.addEventListener('click', function () { opened = false; render(); });
+    box.appendChild(close);
     box.appendChild(el('h2', '', weekday(d.d) + ', ' + german(d.d)));
     box.appendChild(el('div', 'sub', 'KW ' + d.w + ', Tag ' + d.n + ' im Jahr, ' + (d.a ? 'Arbeitstag' : 'arbeitsfrei')));
     var ul = el('ul');
@@ -1120,13 +1131,13 @@
     // Aus der eigenen Liste rechts, auch wenn der Termin erst heute noch kommt
     var e = m.side && m.side.list.find(function (x) { return x.days >= 0 && shown(x.g); }), c = e && { date: e.s, days: e.days, color: e.f };
     box.replaceChildren();
-    [['Feiertag', 'holiday', h ? h.cat : 'holiday_de', h, h && h.title + (de ? '' : ' (Thailand)'), h && short(h.date), de && th && 'Thailand: ' + th.title + ', ' + th.date.slice(8) + '.' + th.date.slice(5, 7) + '.', 'Kein Feiertag in Sicht'],
-      ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why],
-      ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant'],
+    [['Feiertag', 'holiday', h ? h.cat : 'holiday_de', h, h && h.title + (de ? '' : ' (Thailand)'), h && short(h.date), de && th && 'Thailand: ' + th.title + ', ' + th.date.slice(8) + '.' + th.date.slice(5, 7) + '.', 'Kein Feiertag in Sicht', 'holiday'],
+      ['Brückentag', '', 'season', b, b && span(b.date, b.end), b && need(b.need) + ', ' + b.total + ' Tage frei', '', m.bridge.why, 'bridge'],
+      ['Urlaub', 'vacation', 'vacation', v, v && v.title, v && span(v.date, v.end), v && need(v.need), 'Kein Urlaub geplant', 'vacation'],
       // Ohne Geburtstage oder Müllabfuhr im Kalender entfallen diese Karten ganz
-      ['Geburtstag', '', 'birthday', g, age ? age[1] : g && g.title, g && short(g.date), age && age[2], ''],
-      ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', ''],
-      [m.side ? m.side.title : '', '', 'event', c, e && e.t, e && span(e.s, e.z) + (e.h ? ', ' + e.h : ''), e && e.l, '']].sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
+      ['Geburtstag', '', 'birthday', g, age ? age[1] : g && g.title, g && short(g.date), age && age[2], '', 'birthday'],
+      ['Müll', '', 'waste', w, w && w.title, w && short(w.date), '', '', 'waste'],
+      [m.side ? m.side.title : '', '', 'event', c, e && e.t, e && span(e.s, e.z) + (e.h ? ', ' + e.h : ''), e && e.l, '', 'side']].filter(function (x) { return m.next.indexOf(x[8]) >= 0; }).sort(function (p, q) { return (p[3] ? p[3].days : 1e9) - (q[3] ? q[3].days : 1e9); }).forEach(function (x) {
       if (!x[3] && (!x[7] || x[1] && !shown(x[1]))) return;
       var card = colour(el('button', 'card'), { c: x[2], f: x[3] && x[3].color });
       card.type = 'button';
@@ -1136,17 +1147,17 @@
       if (x[3]) {
         card.appendChild(el('span', 'x', x[5]));
         if (x[6]) card.appendChild(el('span', 'x', x[6]));
-        card.addEventListener('click', function () { select(x[3].date, mode === 'year' ? 'day' : undefined); });
+        card.addEventListener('click', function () { select(x[3].date, mode === 'year' ? 'day' : undefined, null, true); });
       } else { card.disabled = true; }
       card.title = [x[4] || x[7], x[5], x[6]].filter(Boolean).join('\n');
       box.appendChild(card);
     });
-    $('next3').hidden = !m.next || !groups.some(function (g) { return shown(g.id); });
+    $('next3').hidden = !box.children.length || !groups.some(function (g) { return shown(g.id); });
   }
 
   /** Zeile der Listen rechts. Ein Tipp springt zum Beginn, bei laufenden Einträgen zu heute. */
   function row(v, entry, when, lines) {
-    var li = el('li', 'tap'), t = el('span', 't', v.t), go = function () { select(v.days > 0 ? v.s : today, mode === 'year' || mode === 'list' || mode === 'plan' ? 'month' : undefined); };
+    var li = el('li', 'tap'), t = el('span', 't', v.t), go = function () { select(v.days > 0 ? v.s : today, mode === 'year' || mode === 'list' || mode === 'plan' ? 'month' : undefined, null, true); };
     li.appendChild(colour(el('span', 'dot'), entry));
     lines.forEach(function (x) { if (x) t.appendChild(el('div', 'sub', x)); });
     li.appendChild(t);
@@ -1190,7 +1201,8 @@
     ul.replaceChildren();
     next3(m);
     m.up.forEach(function (u) {
-      if (m.next && ['holiday_de', 'holiday_th', 'vacation', 'birthday', 'waste'].indexOf(u.of) >= 0) return; // steht in den Karten
+      // Was in den Karten oder unter "Meine Urlaube" steht, wird hier nicht wiederholt
+      if (m.next.indexOf(u.of.replace(/_.*/, '')) >= 0 || u.g === 'vacation') return;
       var li = item({ c: u.cat, f: u.color, t: u.title, h: inDays(u.days) });
       li.querySelector('.sub') && (li.querySelector('.sub').textContent = german(u.date));
       ul.appendChild(li);

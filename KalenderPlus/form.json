@@ -58,7 +58,51 @@
         {
             "type": "CheckBox",
             "name": "ShowNext",
-            "caption": "Bereich \"Auf einen Blick\" mit Feiertag, Brückentag, Urlaub, Geburtstag und Müllabfuhr über dem Kalender anzeigen"
+            "caption": "Bereich \"Auf einen Blick\" über dem Kalender anzeigen"
+        },
+        {
+            "type": "Label",
+            "caption": "Karten in diesem Bereich:"
+        },
+        {
+            "type": "RowLayout",
+            "items": [
+                {
+                    "type": "CheckBox",
+                    "name": "CardHoliday",
+                    "caption": "Feiertag"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "CardBridge",
+                    "caption": "Brückentag"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "CardVacation",
+                    "caption": "Urlaub"
+                }
+            ]
+        },
+        {
+            "type": "RowLayout",
+            "items": [
+                {
+                    "type": "CheckBox",
+                    "name": "CardBirthday",
+                    "caption": "Geburtstag"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "CardWaste",
+                    "caption": "Müllabfuhr"
+                },
+                {
+                    "type": "CheckBox",
+                    "name": "CardSide",
+                    "caption": "Rechts aufgelistete Termine"
+                }
+            ]
         },
         {
             "type": "Select",

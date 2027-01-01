@@ -314,7 +314,7 @@ class KalenderPlusTest extends TestCaseSymconValidation
         $this->assertSame(['end' => '2027-05-16', 'need' => 9], $length); // zehn Werktage ohne Christi Himmelfahrt
         IPS_SetProperty($this->id, 'ShowNext', false);
         IPS_ApplyChanges($this->id);
-        $this->assertFalse((new ReflectionMethod($module, 'MonthPayload'))->invoke($module, date('Y-m'))['next']);
+        $this->assertSame([], (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, date('Y-m'))['next']);
     }
 
     public function testNextStartsTomorrow(): void
@@ -700,6 +700,19 @@ class KalenderPlusTest extends TestCaseSymconValidation
             $this->assertSame('', $r['list'][1]['l']);
             $this->assertSame('Ausgewählte Termine', $r['title']);
         });
+    }
+
+    public function testCards(): void
+    {
+        $module = IPS\InstanceManager::getInstanceInterface($this->id);
+        $cards = fn (): array => (new ReflectionMethod($module, 'MonthPayload'))->invoke($module, '2027-01')['next'];
+        $this->assertSame(['holiday', 'bridge', 'vacation', 'birthday', 'waste', 'side'], $cards());
+        IPS_SetProperty($this->id, 'CardVacation', false);
+        IPS_ApplyChanges($this->id);
+        $this->assertSame(['holiday', 'bridge', 'birthday', 'waste', 'side'], $cards());
+        IPS_SetProperty($this->id, 'ShowNext', false);
+        IPS_ApplyChanges($this->id);
+        $this->assertSame([], $cards());
     }
 
     public function testEntryHeight(): void

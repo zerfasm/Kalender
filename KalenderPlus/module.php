@@ -33,6 +33,7 @@ class KalenderPlus extends IPSModuleStrict
 
     /** Stand der Konfiguration, siehe Migrate() */
     private const CONFIG_VERSION = 7;
+    private const CARDS = ['holiday' => 'CardHoliday', 'bridge' => 'CardBridge', 'vacation' => 'CardVacation', 'birthday' => 'CardBirthday', 'waste' => 'CardWaste', 'side' => 'CardSide'];
     private const KEY_FOLDER = 'kalender-plus';
 
     private ?array $cache = null;
@@ -60,6 +61,9 @@ class KalenderPlus extends IPSModuleStrict
         $this->RegisterPropertyString('State', 'RP');
         $this->RegisterPropertyString('DefaultView', 'month');
         $this->RegisterPropertyBoolean('ShowNext', true);
+        foreach (self::CARDS as $name) {
+            $this->RegisterPropertyBoolean($name, true);
+        }
         $this->RegisterPropertyString('MarkStyle', 'bar');
         $this->RegisterPropertyInteger('EntryHeight', 22);
         $this->RegisterPropertyString('SideTitle', 'Ausgewählte Termine');
@@ -677,7 +681,7 @@ class KalenderPlus extends IPSModuleStrict
             'stats'  => $stats,
             'days'   => $days,
             'up'     => $up,
-            'next'   => $this->ReadPropertyBoolean('ShowNext'),
+            'next'   => $this->ReadPropertyBoolean('ShowNext') ? array_keys(array_filter(self::CARDS, fn (string $name): bool => $this->ReadPropertyBoolean($name))) : [],
             'bridge' => $this->NextBridge($today),
             'mine'   => $this->MyVacations($today),
             'side'   => $this->SideList($today),
