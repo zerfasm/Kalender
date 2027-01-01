@@ -24,6 +24,8 @@
   .grid { display: grid; grid-template-columns: 26px repeat(7, minmax(0, 1fr)); grid-template-rows: 20px repeat(var(--rows, 6), minmax(38px, 1fr)); border-bottom: 1px solid var(--line); }
   .grid > * { min-width: 0; }
   .wd, .kw { color: var(--dim); font-size: 11px; display: flex; justify-content: center; }
+  .wd, .time .head, .ym i { font-weight: 700; }
+  .wd { color: var(--fg); }
   .kw { border-top: 1px solid var(--line); padding-top: 6px; font-variant-numeric: tabular-nums; }
   .day { border-top: 1px solid var(--line); border-radius: 0; height: auto; min-width: 0; padding: 3px 4px; background: none; text-align: left; display: flex; flex-direction: column; gap: 2px; overflow: hidden; position: relative; justify-content: flex-start; }
   .day.off { background: var(--soft); }
